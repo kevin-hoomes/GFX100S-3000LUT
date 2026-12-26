@@ -1134,12 +1134,11 @@ static uint32_t sd_extract_find_path(char *out_path, uint32_t out_cap,
     return len;
 }
 
-/* A .CUB or .CUBE file, but not "._NAME", the companion file that macOS writes. */
+/* A .CUB file, but not "._NAME", the companion file that macOS writes. */
 static uint32_t cube_name(const char *path) {
     uint32_t len = str_len_max(path, 64u), leaf = 0u;
     for (uint32_t i = 0u; i < len; ++i) if (path[i] == '\\') leaf = i + 1u;
     if (path[leaf] == '.' && path[leaf + 1u] == '_') return 0u;
-    if (len > leaf + 5u && (path[len - 1u] | 0x20) == 'e') --len;
     return len > leaf + 4u && path[len - 4u] == '.' && (path[len - 3u] | 0x20) == 'c' &&
            (path[len - 2u] | 0x20) == 'u' && (path[len - 1u] | 0x20) == 'b';
 }

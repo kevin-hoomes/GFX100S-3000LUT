@@ -185,7 +185,7 @@ static void sim_first(uint32_t drive, Found cb, void *entry, const char *dir, co
     uint32_t lut = dir[1] == ':' && dir[2] == '\\' && dir[3] == 'L' && dir[4] == 'T' && dir[5] >= '1' && dir[5] <= '9';
     uint32_t n = 0;
     assert((log || lut) && dir[0] == (char)drive);
-    assert(!strcmp(pattern, log ? "*.FLO*" : "*.CUB*") || (!log && !strcmp(pattern, "*.C~B")));
+    assert(!strcmp(pattern, log ? "*.FLO*" : "*.CUB"));
     if (log) folder = "LOG\\";
     else {
         while (dir[3 + n] && n + 2u < sizeof folder_buf) { folder_buf[n] = dir[3 + n]; ++n; }
@@ -257,13 +257,10 @@ static const char *lut_ask(void) {
         leaf += k + 1u;
         if (!leaf[0] || (leaf[0] == '.' && leaf[1] == '_')) continue;
         {
-            uint32_t len = (uint32_t)strlen(leaf), cut = len;
+            uint32_t len = (uint32_t)strlen(leaf);
             if (len < 5u) continue;
-            if ((leaf[len - 1u] | 0x20) == 'e') --cut;
-            if (!(cut >= 4u && leaf[cut - 4u] == '.' && (leaf[cut - 3u] | 0x20) == 'c' &&
-                  (leaf[cut - 2u] | 0x20) == 'u' && (leaf[cut - 1u] | 0x20) == 'b') &&
-                !(leaf[len - 4u] == '.' && (leaf[len - 3u] | 0x20) == 'c' && leaf[len - 2u] == '~' &&
-                  (leaf[len - 1u] | 0x20) == 'b')) continue;
+            if (!(leaf[len - 4u] == '.' && (leaf[len - 3u] | 0x20) == 'c' &&
+                  (leaf[len - 2u] | 0x20) == 'u' && (leaf[len - 1u] | 0x20) == 'b')) continue;
         }
         for (k = 0; leaf[k] && n + 1u < sizeof ask_path; ++k) ask_path[n + k] = leaf[k];
         ask_path[n + k] = 0;
@@ -566,9 +563,10 @@ int main(void) {
     add("A:\\LT1\\._LOOK.CUB", green, green_size);
     add("A:\\LT1\\OLD.CUB", green, green_size); file[1].attr = 0x10;
     add("A:\\LT1\\LOOK.CUBES", green, green_size);
+    add("A:\\LT1\\LOOK.CUBE", green, green_size);
     choose(PRO_CARD_LUT, 0x7D9u, 1u, 0); loader(); ui();
     assert(row(PRO_CARD_LUT) == PRO_CARD_NO_FILE);
-    add("B:\\LT1\\LOOK.CUBE", green, green_size);
+    add("B:\\LT1\\LOOK.CUB", green, green_size);
     mounted[1] = 1;
     choose(PRO_CARD_LUT, 0x7D9u, 1u, 0); loader(); ui();
     assert(!row(PRO_CARD_LUT) && gfx_pro_hwlut_card_lut()[1] == 4095);

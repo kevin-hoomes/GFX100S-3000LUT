@@ -1,17 +1,17 @@
 # GFX100S-3000LUT
 
-GFX100S 固件补丁，特色是从 SD 卡使用最多约 4096 个 LUT：`LT1` 到 `LT64` 共 64 个文件夹，每个文件夹最多 64 个 `.CUB` / `.CUBE`。相机内存里一次只加载当前选中的那一个 LUT，其余文件留在卡上。
+GFX100S 固件补丁，特色是从 SD 卡使用最多约 4096 个 LUT：`LT1` 到 `LT64` 共 64 个文件夹，每个文件夹最多 64 个 `.CUB`。原来的 `.CUBE` 文件要把最后的 `E` 删掉。相机内存里一次只加载当前选中的那一个 LUT，其余文件留在卡上。
 
 This tree is based on [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) **0.2**, tag [`v0.2`](https://github.com/YutingXu/GFX100SFirmwarePatch/releases/tag/v0.2), commit [`eb4f15e216a5b273f7ce2d41145ba94cdf9c2a9c`](https://github.com/YutingXu/GFX100SFirmwarePatch/commit/eb4f15e216a5b273f7ce2d41145ba94cdf9c2a9c), published on 24 December 2026. The licence stays GPL-2.0-only. [NOTICE.md](NOTICE.md) keeps the upstream credits and names the later changes.
 
 Changes on top of that release:
 
-- LUT FOLDER chooses LT1 to LT64. LUT FILE reads every `.CUB` and `.CUBE` name in that folder, up to 64 files, and shows the file name. 64 folders times 64 files is 4096 LUTs on the card.
+- LUT FOLDER chooses LT1 to LT64. LUT FILE reads every `.CUB` name in that folder, up to 64 files, and shows the file name. A `.CUBE` file must be renamed to `.CUB`. 64 folders times 64 files is 4096 LUTs on the card.
 - CUSTOM 3D LUT starts as STILLS + DISPLAY. At the shooting screen the camera loads the first name in `LT1`. Choosing another LT folder lists that folder and loads its first file.
 - 4:3 recording uses the same sensor window for requests 91 to 94 and 95 to 98, so the lower part of the picture is no longer damaged.
 - 3840 x 2880 keeps the stock picture queue of 11. The queue fix still needs a camera test.
 
-用法、CUBE 命名和限制见 [docs/LUTS.md](docs/LUTS.md)。
+用法、CUB 命名和限制见 [docs/LUTS.md](docs/LUTS.md)。
 
 Experimental extra features for the Fujifilm GFX100S with firmware 2.13. The camera starts them from an SD card. You build the two card files on your own computer from your own copy of the official firmware.
 
@@ -259,7 +259,7 @@ The profiles in OPENLOG / HLG are experimental. ACEScct, OpenLog-12, OpenLog-14,
 
 **Only tested in simulation, not yet tried on a camera.** So far only simulated card files were loaded.
 
-- **LUT:** put `.CUB` or `.CUBE` files in folders named `LT1` to `LT64`, with 16 to 65 points a side and at most 8 MiB. Each folder can hold up to 64 names, in name order. Together that is up to 4096 LUTs on the card. LUT FOLDER chooses the folder and starts on LT1. LUT FILE shows the names in that folder. CUSTOM 3D LUT starts as STILLS + DISPLAY. At the shooting screen the first listed file in LT1 is loaded. Choosing another LT folder lists that folder and loads its first file. Full rules: [docs/LUTS.md](docs/LUTS.md).
+- **LUT:** put `.CUB` files in folders named `LT1` to `LT64`, with 16 to 65 points a side and at most 8 MiB. If a file is named `.CUBE`, delete the last `E` so the name ends in `.CUB`. Each folder can hold up to 64 names, in name order. Together that is up to 4096 LUTs on the card. LUT FOLDER chooses the folder and starts on LT1. LUT FILE shows the names in that folder. CUSTOM 3D LUT starts as STILLS + DISPLAY. At the shooting screen the first listed file in LT1 is loaded. Choosing another LT folder lists that folder and loads its first file. Full rules: [docs/LUTS.md](docs/LUTS.md).
 - **Log curve:** make a `.flog` formula file with `tools/gen_log_preset.py`, put it in a folder named `LOG`, turn on the camera's F-LOG and choose USER .FLOG in OPENLOG / HLG.
 - The menu shows LOADING while the file is read. The old look stays until the new one is complete. If a file can't be used, the row says why, for example NO FILE, BAD FILE or BUSY.
 - Reading stops when you switch off, open Playback, record a clip or take out the card.

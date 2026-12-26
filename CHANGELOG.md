@@ -4,7 +4,7 @@
 
 This tree is based on [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) 0.2, tag `v0.2`, commit `eb4f15e216a5b273f7ce2d41145ba94cdf9c2a9c`, published on 24 December 2026.
 
-- LUT FOLDER chooses LT1 to LT64. LUT FILE lists every `.CUB` and `.CUBE` file in that folder, up to 64, and shows the file name. The card can hold up to 4096 LUTs.
+- LUT FOLDER chooses LT1 to LT64. LUT FILE lists every `.CUB` file in that folder, up to 64, and shows the file name. A `.CUBE` file must be renamed to `.CUB`. The card can hold up to 4096 LUTs.
 - CUSTOM 3D LUT starts as STILLS + DISPLAY. The shooting screen loads the first listed LUT in LT1. Choosing another LT folder lists that folder and loads its first file.
 - 4:3 requests 95 to 98 use the same sensor window as requests 91 to 94.
 - 3840 x 2880 record start keeps a picture queue of 11. Needs a camera test.

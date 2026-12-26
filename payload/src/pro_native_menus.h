@@ -366,7 +366,7 @@ typedef enum {
 
     /* I.Q. (tbl=93), listed under FILM SIMULATION. Its value is pro_film_sim_mode. */
     PRO_MENU_COLOUR_PIPELINE  = 55, /* 0x80C */
-    PRO_MENU_LUT_FILE         = 56, /* 0x80D: the .CUB and .CUBE files found in the chosen LT folder, shown by file name */
+    PRO_MENU_LUT_FILE         = 56, /* 0x80D: the .CUB files found in the chosen LT folder, shown by file name */
     PRO_MENU_LUT_FOLDER       = 57, /* 0x80E: LT1 to LT64. 0 is LT1 */
 
     PRO_MENU_COUNT            = 58

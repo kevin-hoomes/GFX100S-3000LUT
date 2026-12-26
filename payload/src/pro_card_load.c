@@ -274,7 +274,7 @@ static int32_t read_cube(uint32_t drive, uint32_t got) {
     return rc;
 }
 
-/* The first *.CUB or *.CUBE in the chosen LT folder that opens, or the first small *.FLO or *.FLOG in LOG.
+/* The first *.CUB in the chosen LT folder that opens, or the first small *.FLO or *.FLOG in LOG.
  * Stock keeps one search for each card, so another reader may
  * replace ours: every name is checked again. */
 static int32_t read_any(uint32_t drive) {
@@ -289,7 +289,7 @@ static int32_t read_any(uint32_t drive) {
         for (uint32_t k = 0u; k < sizeof s_entry; ++k) s_entry[k] = 0u;
         s_io.drive = drive;
         begin(FIND);
-        if (!i) FS_FIND_FIRST(drive, found, s_entry, dir, log ? "*.FLO*" : "*.CUB*");
+        if (!i) FS_FIND_FIRST(drive, found, s_entry, dir, log ? "*.FLO*" : "*.CUB");
         else FS_FIND_NEXT(drive, found, s_entry);
         if (!answered()) return PRO_HWLUT_SD_ERR_IO;
         if (s_io.status) break;
@@ -321,33 +321,12 @@ static int32_t read_ask(const Ask *a) {
     for (; drive <= 'B'; ++drive) {
         if (!ready(drive)) continue;
         rc = PRO_HWLUT_SD_ERR_NOT_FOUND;
-        uint32_t named = 0u, cube_alias = 0u;
-        while (named < sizeof a->path && a->path[named]) named++;
-        if (a->path[0] && s_job.kind == PRO_CARD_LUT && named >= 5u &&
-            a->path[named - 5u] == '.' && a->path[named - 4u] == 'C' && a->path[named - 3u] == 'U' &&
-            a->path[named - 2u] == 'B' && a->path[named - 1u] == 'E') cube_alias = 1u;
-        for (uint32_t i = 0u; rc == PRO_HWLUT_SD_ERR_NOT_FOUND && i < (a->path[0] ? 1u + cube_alias : 0u); ++i) {
+        if (a->path[0]) {
             int32_t s = stop();
             if (s) return s;
             for (uint32_t k = 0u; k < sizeof a->path; ++k) s_path[3u + k] = a->path[k];
-            s_path[1] = ':'; s_path[2] = '\\';
-            if (i) s_path[3u + named - 1u] = 0;         /* U1.CUBE missing: try U1.CUB. */
-            s_path[0] = (char)drive;
-            rc = read_piece(drive, 0u, (a->path[0] && s_job.kind != PRO_CARD_LUT) ? PRO_CARD_TEXT : PIECE);
-        }
-        /* A .cube file is stored by the camera as the 8.3 name stem.C~B. Asking for .CUB becomes stem.CUB, which misses it.
-         * Asking for stem.C~B matches that stored name, so U1.cube and U1.CUB both open. */
-        if (rc == PRO_HWLUT_SD_ERR_NOT_FOUND && s_job.kind == PRO_CARD_LUT && a->path[0]) {
-            uint32_t n = 0u;
-            while (n + 1u < sizeof s_path && s_path[n]) n++;
-            if (n >= 4u && s_path[n - 4u] == '.' && (s_path[n - 3u] | 0x20u) == 'c' &&
-                (s_path[n - 2u] | 0x20u) == 'u' && (s_path[n - 1u] | 0x20u) == 'b') {
-                int32_t s = stop();
-                if (s) return s;
-                s_path[n - 2u] = '~';
-                s_path[0] = (char)drive;
-                rc = read_piece(drive, 0u, PIECE);
-            }
+            s_path[0] = (char)drive; s_path[1] = ':'; s_path[2] = '\\';
+            rc = read_piece(drive, 0u, s_job.kind != PRO_CARD_LUT ? PRO_CARD_TEXT : PIECE);
         }
         if (rc == PRO_HWLUT_SD_ERR_NOT_FOUND && !a->path[0]) rc = read_any(drive);
         if (rc != PRO_HWLUT_SD_ERR_NOT_FOUND) break;
@@ -368,14 +347,9 @@ static uint32_t lut_leaf_ok(const char *leaf) {
 }
 
 static uint32_t lut_is_cube_leaf(const char *leaf) {
-    uint32_t n = lut_leaf_ok(leaf), cut = n;
-    if (n < 5u) return 0u;
-    if ((leaf[n - 1u] | 0x20) == 'e') --cut;                 /* .CUBE */
-    if (cut >= 4u && leaf[cut - 4u] == '.' && (leaf[cut - 3u] | 0x20) == 'c' &&
-        (leaf[cut - 2u] | 0x20) == 'u' && (leaf[cut - 1u] | 0x20) == 'b') return 1u;
-    /* A .cube file is stored as stem.C~B. */
+    uint32_t n = lut_leaf_ok(leaf);
     return n >= 5u && leaf[n - 4u] == '.' && (leaf[n - 3u] | 0x20) == 'c' &&
-           leaf[n - 2u] == '~' && (leaf[n - 1u] | 0x20) == 'b';
+           (leaf[n - 2u] | 0x20) == 'u' && (leaf[n - 1u] | 0x20) == 'b';
 }
 
 static uint32_t lut_same_leaf(const char *a, const char *b) {
@@ -422,9 +396,8 @@ static uint32_t lut_entry_leaf(char *leaf, uint32_t cap, const uint8_t *entry) {
     return leaf[0] != 0;
 }
 
-/* Read every .CUB, .CUBE and .C~B name in the chosen LT folder. The menu then shows those names. */
+/* Read every .CUB name in the chosen LT folder. The menu then shows those names. */
 static int32_t scan_luts(void) {
-    static const char *const mask[2] = { "*.CUB*", "*.C~B" };
     static char dir[8];
     char leaf[PRO_CARD_LUT_LEAF];
     int32_t rc = PRO_HWLUT_SD_ERR_NO_CARD;
@@ -435,19 +408,17 @@ static int32_t scan_luts(void) {
         if (!ready(drive)) continue;
         rc = 0;
         lut_fill_dir(dir, drive);
-        for (uint32_t m = 0u; m < 2u; ++m) {
-            for (uint32_t i = 0u; i < 128u; ++i) {
-                int32_t s = claim(drive);
-                if (s) return s;
-                for (uint32_t k = 0u; k < sizeof s_entry; ++k) s_entry[k] = 0u;
-                s_io.drive = drive;
-                begin(FIND);
-                if (!i) FS_FIND_FIRST(drive, found, s_entry, dir, mask[m]);
-                else FS_FIND_NEXT(drive, found, s_entry);
-                if (!answered()) return PRO_HWLUT_SD_ERR_IO;
-                if (s_io.status) break;
-                if (lut_entry_leaf(leaf, sizeof leaf, s_entry)) lut_keep_leaf(leaf);
-            }
+        for (uint32_t i = 0u; i < 128u; ++i) {
+            int32_t s = claim(drive);
+            if (s) return s;
+            for (uint32_t k = 0u; k < sizeof s_entry; ++k) s_entry[k] = 0u;
+            s_io.drive = drive;
+            begin(FIND);
+            if (!i) FS_FIND_FIRST(drive, found, s_entry, dir, "*.CUB");
+            else FS_FIND_NEXT(drive, found, s_entry);
+            if (!answered()) return PRO_HWLUT_SD_ERR_IO;
+            if (s_io.status) break;
+            if (lut_entry_leaf(leaf, sizeof leaf, s_entry)) lut_keep_leaf(leaf);
         }
         if (s_lut_count) break;                             /* the first card that has files */
     }
@@ -678,11 +649,6 @@ uint32_t pro_card_lut_shown(uint32_t slot, char *out, uint32_t cap) {
     if (!leaf || !out || cap < 6u) return 0u;
     while (leaf[n] && n + 1u < cap) { out[n] = leaf[n]; ++n; }
     out[n] = 0;
-    /* Show stem.CUBE when the card stored the 8.3 name stem.C~B. */
-    if (n >= 4u && out[n - 4u] == '.' && (out[n - 3u] | 0x20) == 'c' && out[n - 2u] == '~' &&
-        (out[n - 1u] | 0x20) == 'b' && n + 2u <= cap) {
-        out[n - 2u] = 'U'; out[n - 1u] = 'B'; out[n] = 'E'; out[n + 1u] = 0;
-    }
     return 1u;
 }
 
