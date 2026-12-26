@@ -48,7 +48,7 @@ typedef struct {
     volatile int32_t rc;
     uint32_t last;                                          /* the number of the last request, also after `want` is taken back */
     uint32_t group, value, asked, where;
-    char path[56];                                          /* LT32\ and a leaf of up to 47 characters */
+    char path[56];                                          /* LT64\ and a leaf of up to 47 characters */
 } Ask;
 static Ask s_ask[PRO_CARD_KINDS];
 _Static_assert(sizeof(Ask) == 92u, "Ask grew: replay_card_load.py uses this size");

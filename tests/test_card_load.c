@@ -651,6 +651,13 @@ int main(void) {
     assert(pro_card_lut_ready() && pro_card_lut_count() == 1 && !strcmp(pro_card_lut_leaf(0), "U1.CUB"));
     choose(PRO_CARD_LUT, 0x7D9u, 1u, 0); loader(); ui();
     assert(!row(PRO_CARD_LUT) && gfx_pro_hwlut_card_lut()[0] == 4095 && !gfx_pro_hwlut_card_lut()[1]);
+    /* Folder 63 is LT64, the last folder. */
+    add("A:\\LT64\\U64.CUB", green, green_size);
+    in_ui = 1; pro_card_lut_set_folder(63); in_ui = 0;
+    loader();
+    assert(pro_card_lut_folder() == 63 && pro_card_lut_ready() && pro_card_lut_count() == 1 && !strcmp(pro_card_lut_leaf(0), "U64.CUB"));
+    choose(PRO_CARD_LUT, 0x7D9u, 1u, "LT64\\U64.CUB"); loader(); ui();
+    assert(!row(PRO_CARD_LUT) && gfx_pro_hwlut_card_lut()[1] == 4095 && !gfx_pro_hwlut_card_lut()[0]);
 
     puts("card loader passed: every event at every file call, names, sizes, lost and late answers");
     return 0;

@@ -753,10 +753,18 @@ static const ProChoice k_pro_opts[] = {
     { "LT21", "LT21" }, { "LT22", "LT22" }, { "LT23", "LT23" }, { "LT24", "LT24" },
     { "LT25", "LT25" }, { "LT26", "LT26" }, { "LT27", "LT27" }, { "LT28", "LT28" },
     { "LT29", "LT29" }, { "LT30", "LT30" }, { "LT31", "LT31" }, { "LT32", "LT32" },
+    { "LT33", "LT33" }, { "LT34", "LT34" }, { "LT35", "LT35" }, { "LT36", "LT36" },
+    { "LT37", "LT37" }, { "LT38", "LT38" }, { "LT39", "LT39" }, { "LT40", "LT40" },
+    { "LT41", "LT41" }, { "LT42", "LT42" }, { "LT43", "LT43" }, { "LT44", "LT44" },
+    { "LT45", "LT45" }, { "LT46", "LT46" }, { "LT47", "LT47" }, { "LT48", "LT48" },
+    { "LT49", "LT49" }, { "LT50", "LT50" }, { "LT51", "LT51" }, { "LT52", "LT52" },
+    { "LT53", "LT53" }, { "LT54", "LT54" }, { "LT55", "LT55" }, { "LT56", "LT56" },
+    { "LT57", "LT57" }, { "LT58", "LT58" }, { "LT59", "LT59" }, { "LT60", "LT60" },
+    { "LT61", "LT61" }, { "LT62", "LT62" }, { "LT63", "LT63" }, { "LT64", "LT64" },
 };
 
 #define PRO_TOTAL_CHILD_OPTS (sizeof(k_pro_opts) / sizeof(k_pro_opts[0]))
-_Static_assert(PRO_TOTAL_CHILD_OPTS == 355u, "k_pro_opts count mismatch");
+_Static_assert(PRO_TOTAL_CHILD_OPTS == 387u, "k_pro_opts count mismatch");
 
 /* Pro Native Menu descriptors (exact 1:1 with disp_grp 0x7D5..0x80E) */
 /* Choices and help of the rows that differ with "series". One row each in the table below. */
@@ -869,7 +877,7 @@ static const ProMenuDesc k_pro_menus[PRO_DGRP_COUNT] = {
     { PARENT_POWER_MGMT,  2, 0, 0x24, 230, 0x80B, 0u, 0u, "SOFT SLEEP",        "DRAM-PRESERVING SOFT SLEEP" },
     { PARENT_IQ,    3, 0, 0x00, 256, 0x80C, 0u, 0u, "COLOUR PIPELINE",   "COLOUR PIPELINE" },
     { PARENT_IQ,   64, 0, 0x00, 259, 0x80D, 0u, 0u, "LUT FILE",          "CUBE FILES" },
-    { PARENT_IQ,   32, 0, 0x00, 323, 0x80E, 0u, 0u, "LUT FOLDER",        "LT1 TO LT32" }
+    { PARENT_IQ,   64, 0, 0x00, 323, 0x80E, 0u, 0u, "LUT FOLDER",        "LT1 TO LT64" }
 };
 
 static const ProOptDesc k_pro_dr_opts[PRO_DR_VAL_COUNT] = {

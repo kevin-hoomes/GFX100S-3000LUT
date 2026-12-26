@@ -1124,7 +1124,7 @@ FEATURES: Dict[str, FeatureGroup] = {
         title="Files From The Card",
         status="experimental",
         required=False,
-        summary="Reads RECIPES/RECIPE.TXT, LENSES/LENS1..3.TXT, LT1 to LT32 cube files, and one LOG/*.FLOG in another task when you select them. Read only.",
+        summary="Reads RECIPES/RECIPE.TXT, LENSES/LENS1..3.TXT, LT1 to LT64 cube files, and one LOG/*.FLOG in another task when you select them. Read only.",
     ),
     "usb_ssd": FeatureGroup(
         key="usb_ssd",

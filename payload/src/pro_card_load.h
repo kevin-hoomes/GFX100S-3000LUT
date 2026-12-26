@@ -23,8 +23,8 @@ enum { PRO_CARD_NONE, PRO_CARD_NO_CARD, PRO_CARD_NO_FILE, PRO_CARD_BAD_SIZE, PRO
  * means the LUT or the .flog file. group and value are the menu choice to repeat. */
 uint32_t pro_card_use(uint32_t kind, uint32_t group, uint32_t value, const char *path);
 const char *pro_card_text(uint32_t kind, uint32_t *len);
-/* LT1 to LT32 folder listing. The UI task asks; the load-test task reads the card. */
-enum { PRO_CARD_LUT_MAX = 64, PRO_CARD_LUT_LEAF = 48, PRO_CARD_LUT_FOLDERS = 32 };
+/* LT1 to LT64 folder listing. The UI task asks; the load-test task reads the card. */
+enum { PRO_CARD_LUT_MAX = 64, PRO_CARD_LUT_LEAF = 48, PRO_CARD_LUT_FOLDERS = 64 };
 void pro_card_lut_scan(void);            /* ask for a fresh listing, unless one is already on its way */
 void pro_card_lut_set_folder(uint32_t folder); /* 0 is LT1. A new folder drops the listing and asks for another */
 uint32_t pro_card_lut_folder(void);      /* 0 is LT1 */

@@ -11,7 +11,7 @@ This tree is a modification of [YutingXu/GFX100SFirmwarePatch](https://github.co
 - Published: 24 December 2026
 - Target: Fujifilm GFX100S firmware 2.13
 
-The later changes are LUT FOLDER for LT1 to LT32, the LUT folder listing of up to 64 names, CUSTOM 3D LUT starting as STILLS + DISPLAY with the first LUT in LT1 loaded at the shooting screen, the 4:3 request 95 to 98 sensor window, and the 3840 x 2880 picture queue of 11.
+The later changes are LUT FOLDER for LT1 to LT64, the LUT folder listing of up to 64 names, CUSTOM 3D LUT starting as STILLS + DISPLAY with the first LUT in LT1 loaded at the shooting screen, the 4:3 request 95 to 98 sensor window, and the 3840 x 2880 picture queue of 11.
 
 Version 0.1.0 was published on 19 December 2026 with a GPL-3.0 label and without some of the credits below. That was wrong. Parts of it were adapted from GPL-2.0 projects. This file corrects the record.
 

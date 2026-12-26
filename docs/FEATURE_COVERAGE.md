@@ -71,7 +71,7 @@ The optional `--usb-diagnostics` build reuses ID 48 for **Connection → USB-C D
 | 54 | SOFT SLEEP | Hidden | `tests/test_sleep_policy.c`, `tests/test_wifi_sleep.py` | Not in 0.2. The camera switches off in its own way. |
 | 55 | COLOUR PIPELINE | Menu · Image Quality | `tests/replay_colour_pipeline.py`, `tests/replay_look_base.py` | STOCK, NATURAL or NATURAL REPRO for photos. The film chosen in FILM SIMULATION stays stored and comes back with STOCK. The row itself has not been seen on the camera. |
 | 56 | LUT FILE | Menu · Image Quality | `tests/test_card_load.c`, `tests/replay_card_load.py` | Lists up to 64 `.CUB` and `.CUBE` names in the chosen LT folder. |
-| 57 | LUT FOLDER | Menu · Image Quality | `tests/test_card_load.c` | LT1 to LT32. The camera starts on LT1. Choosing another folder lists that folder and, while CUSTOM 3D LUT is on, loads its first file. |
+| 57 | LUT FOLDER | Menu · Image Quality | `tests/test_card_load.c` | LT1 to LT64. The camera starts on LT1. Choosing another folder lists that folder and, while CUSTOM 3D LUT is on, loads its first file. |
 
 ## Earlier queue
 
