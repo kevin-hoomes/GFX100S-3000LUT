@@ -8,6 +8,9 @@
 #include <stdint.h>
 #include "pro_native_menus.h"
 #include "pro_movie_limit.h"
+#ifdef PRO_RECDIAG
+#include "pro_recdiag.h"
+#endif
 #ifdef PRO_MOVIE_RAW
 #include "pro_movie_raw.h"
 #endif
@@ -18,6 +21,9 @@ enum { MOVIE_BITRATE_GROUP = 0x40b, ROW_500 = 0x20, ROW_720 = 0x22, WARN_WRITE_M
 uint32_t pro_movie_slow_card(uint32_t warning) {
     uint32_t r = ((uint32_t (*)(uint32_t))(uintptr_t)0x02126bb0)(warning);
     uint32_t row = BITRATE_ROW;
+#ifdef PRO_RECDIAG
+    if (warning == WARN_WRITE_MOVIE) pro_recdiag_note(RECDIAG_SLOW);
+#endif
 #ifdef PRO_MOVIE_RAW
     if (pro_movie_raw_rate()) return r;     /* a RAW clip doesn't use VIDEO BITRATE */
 #endif

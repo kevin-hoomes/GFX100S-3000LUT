@@ -20,9 +20,14 @@
 
 /* Movie rows that replace stock table words while they are selected and standby
  * is open: 2880 x 2160 at 23.98 to 29.97p, 3840 x 2880 at 23.98 and 24p, and
- * 1920 x 1080 at 75p. The words are stock at all other times. */
-enum { PRO_GATE_TABLE_STOCK, PRO_GATE_TABLE_43, PRO_GATE_TABLE_HFR75, PRO_GATE_TABLE_FULL, PRO_GATE_TABLE_SETS,
+ * 1920 x 1080 at 75p, and UHD 50/59.94p. */
+enum { PRO_GATE_TABLE_STOCK, PRO_GATE_TABLE_43, PRO_GATE_TABLE_HFR75, PRO_GATE_TABLE_FULL,
+       PRO_GATE_TABLE_UHD50, PRO_GATE_TABLE_UHD60, PRO_GATE_TABLE_SETS,
        PRO_GATE_TABLE_MIXED = 255 };
+/* UHD fast readout shares 16 words with the 4:3 table. */
+uint32_t pro_uhd_hfr_check(void);
+uint32_t pro_uhd_hfr_shared(uint32_t address);
+void pro_uhd_hfr_store(uint32_t set);
 enum { PRO_GATE_UI_BLOCK = 0x01c97eb8, PRO_GATE_BLOCK = 0x02d64ec0 };
 
 /* Frame rate of a stock settings block, as the item value of the rate list: 0 to 5 are 23.98, 24, 25, 29.97,

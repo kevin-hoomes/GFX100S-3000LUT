@@ -114,9 +114,10 @@ static ProGateLifetime snapshot(void) {
     return s;
 }
 
-static const uint32_t gate_words[][3]={
+static const uint32_t gate_words[][4]={
 #include "../payload/src/pro_movie_words_size.inc"
 #include "../payload/src/pro_gate_words.inc"
+#include "../payload/src/pro_movie_words_raw.inc"
 #include "../payload/src/pro_movie_words_rates.inc"
 };
 /* Words of the other movie tables. Stock while the 2880 x 2160 table is loaded. */
@@ -130,24 +131,30 @@ static int is_gate(unsigned a) {
     return 0;
 }
 /* Which movie table is loaded: 0 stock, 1 2880 x 2160, 2 1080 at 75p, 3 3840 x 2880, 255 anything else. */
-static unsigned run_on(const uint32_t (*w)[3], unsigned n) {
+static unsigned run_on(const uint32_t (*w)[4], unsigned n, int large) {
     unsigned old=0,new=0;
-    for (unsigned i=0;i<n;i++) { unsigned v=word(w[i][0]); old+=v==w[i][1]; new+=v==w[i][2]; }
+    for (unsigned i=0;i<n;i++) {
+        unsigned v=word(w[i][0]);
+        old+=v==w[i][1];
+        new+=v==w[i][large && w[i][3] ? 3 : 2];
+    }
     return new==n ? 1 : old==n ? 0 : 2;
 }
 static unsigned table_now(void) {
-    static const uint32_t size[][3]={
+    static const uint32_t size[][4]={
 #include "../payload/src/pro_movie_words_size.inc"
-    }, both[][3]={
+    }, both[][4]={
 #include "../payload/src/pro_gate_words.inc"
+#include "../payload/src/pro_movie_words_raw.inc"
 #include "../payload/src/pro_movie_words_rates.inc"
-    }, full[][3]={
+    }, full[][4]={
 #include "../payload/src/pro_movie_words_full.inc"
-    }, fast[][3]={
+    }, fast[][4]={
 #include "../payload/src/pro_movie_words_hfr75.inc"
     };
-#define ON(w) run_on(w,sizeof w/sizeof *w)
-    unsigned s=ON(size),b=ON(both),f=ON(full),h=ON(fast);
+#define ON(w) run_on(w,sizeof w/sizeof *w,0)
+    unsigned s=ON(size),f=ON(full),h=ON(fast);
+    unsigned b=run_on(both,sizeof both/sizeof *both,f==1);
 #undef ON
     unsigned on=s | b<<4 | f<<8 | h<<12;
     return on==0 ? 0 : on==0x11 ? 1 : on==0x1000 ? 2 : on==0x110 ? 3 : 255;
@@ -835,13 +842,12 @@ static void record_cycle(unsigned omitted_reset) {
     printf("  record lookup type %u class %u limit %u\n",
            byte_at(CONTEXT+0xaf8),byte_at(CONTEXT+0xf49),word(LIMIT));
     assert(byte_at(CONTEXT+0xaf8)==28 && byte_at(CONTEXT+0xf49)==1 && word(LIMIT)==11);
-    /* Isolated budget calculation on a synthetic 16-slot count. Stock
-     * publishes 5. The 3840 x 2880 record-start hook then publishes 11.
+    /* Isolated stock budget calculation on the 20-slot full-gate count.
      * Restore the stock directory and budget before any other guest code runs. */
     assert(word(dir(28))==22);
-    set(dir(28),16);
+    set(dir(28),20);
     call(0x232f110,0,0,0,0);
-    assert(word(LIMIT)==5);
+    assert(word(LIMIT)==9);
     set(dir(28),22);
     call(0x232f110,0,0,0,0);
     assert(word(LIMIT)==11);

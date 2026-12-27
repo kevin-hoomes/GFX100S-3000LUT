@@ -2,12 +2,22 @@
 
 ## Changes on top of 0.2
 
+### Build 25 (monitor revision 8), 28 December 2026
+
+- `--profile full --monitor-43` builds the full-screen 4:3 monitoring version. Both 3840 x 2880 and 2880 x 2160 use the 10-bit Mode 4 capture pipeline from [YuYue1208/gfx-cinema-firmware](https://github.com/YuYue1208/gfx-cinema-firmware) v9.2.1, with the local buffer allocations.
+- The LCD (1024 x 768) and EVF (1280 x 960) show the same 4:3 composition. Digital stabilization is disabled in these modes. Camera text, user LUTs and film simulations remain available; recording shows a red border, and a luma waveform is shown during 4:3 standby and recording.
+- 3840 x 2880 uses 16 output pictures and ten independent RAW buffers. The tester confirmed that this mode works on the camera with build 24.
+- 2880 x 2160 now uses the same capture and display pipeline at 23.98, 24, 25 and 29.97p, retaining its 22 output pictures and RAW mapping. Build 25 passed verification, replay tests in both slots and 24 unit tests. This new 2.9K pipeline still needs a camera test.
+
+### Earlier changes
+
 This tree is based on [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) 0.2, tag `v0.2`, commit `eb4f15e216a5b273f7ce2d41145ba94cdf9c2a9c`, published on 24 December 2026.
 
 - LUT FOLDER chooses LT1 to LT64. LUT FILE lists every `.CUB` file in that folder, up to 64, and shows the file name. A `.CUBE` file must be renamed to `.CUB`. The card can hold up to 4096 LUTs.
 - CUSTOM 3D LUT starts as STILLS + DISPLAY. The shooting screen loads the first listed LUT in LT1. Choosing another LT folder lists that folder and loads its first file.
 - 4:3 requests 95 to 98 use the same sensor window as requests 91 to 94.
 - 3840 x 2880 record start keeps a picture queue of 11. Needs a camera test.
+- Experimental 4K 16:9 at 50p and 59.94p. Moved shared UHD/4:3 table updates under the movie pool lock, restored the RAW height hook's return address and corrected the 59.94p ready flag and double source-slot hold. Earlier builds showed corruption, BUSY or a freeze. Camera validation pending.
 
 ## 0.2
 

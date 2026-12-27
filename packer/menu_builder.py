@@ -379,7 +379,7 @@ FOLDED_HOOKS = {
     "stills": ("lsraw_cfg",), "touch_exif": ("touch_ui_recv", "tp_menu_gate"),
     # The bitrate rows. movie_mjpeg_copy is the end check of the one-second buffer and must come with them.
     "cinema": ("vid_bitrate_bps", "vid_rc_cap_4k", "mov_row_lookup", "movie_mjpeg_copy", "movie_slow_card"),
-    "open_gate": _TABLE, "open_gate_full": (*_TABLE, "movie_encoder_map", "movie_queue_budget"), "fhd75": _TABLE,
+    "open_gate": _TABLE, "open_gate_full": (*_TABLE, "movie_encoder_map"), "fhd75": _TABLE,
     "af_capture": ("chase_feat_pool", "chase_kcf_train_q10", "eye_pair_choice", "eye_near_far", "subject_raw_faces",
                    "afs_sweep_samples", "afc_horizon"),
     "people": ("subject_raw_faces",),

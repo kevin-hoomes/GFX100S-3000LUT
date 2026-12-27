@@ -3,6 +3,9 @@
  * Stock builds and clears its pools in 0x0232CC1C under semaphore 0x82. The
  * table changes only there, so no pool is ever built from half a table. */
 #include "pro_gate_table.h"
+#ifdef PRO_RECDIAG
+#include "pro_recdiag.h"
+#endif
 
 #define R32(a) (*(const volatile uint32_t *)(uintptr_t)(a))
 #define R16(a) (*(const volatile uint16_t *)(uintptr_t)(a))
@@ -12,25 +15,49 @@ enum {
     UI_RECORD=0x02d6a83e, WARN_WRITE_MOVIE=37
 };
 
-typedef uint32_t Word[3];                /* address, stock, new */
-static const Word k_words[] = {
-/* 2880 x 2160 */
+typedef uint32_t Word[4]; /* address, stock, new, optional nonzero FULL override */
+static const Word k_small[] = {
 #include "pro_movie_words_size.inc"
-/* 3840 x 2880 */
+};
+/* Keep the expanded pool descriptors in the slot's read-only room. */
+static const Word k_full[] __attribute__((section(".rodata.pro_room.gate_full"))) = {
+#ifdef PRO_MONITOR_43
+#include "pro_cinema_full.inc"
+#else
 #include "pro_movie_words_full.inc"
-/* Both */
+#endif
+};
+static const Word k_shared[] = {
+#ifdef PRO_MONITOR_43
+#include "pro_cinema_pair.inc"
+#include "pro_movie_words_raw.inc"
+#else
 #include "pro_gate_words.inc"
+#include "pro_movie_words_raw.inc"
 #include "pro_movie_words_rates.inc"
-/* 1920 x 1080 at 75p */
+#endif
+};
+static const Word k_fast[] = {
 #include "pro_movie_words_hfr75.inc"
 };
-/* Runs of k_words. No address is in two runs, so each run is stock or new on its own. */
+#ifdef PRO_MONITOR_43
+static const Word k_cinema[] = {
+#include "pro_cinema_words.inc"
+};
+#endif
+/* The FULL-only run precedes the shared run so the latter can check the
+ * right RAW addresses without trusting the current menu selection. */
 #define SET(s) (1u << PRO_GATE_TABLE_##s)
-static const struct { uint8_t n, sets; } k_runs[] = {
-    {1, SET(43)}, {79, SET(FULL)}, {143, SET(43) | SET(FULL)}, {23, SET(HFR75)}
+#define RUN(words, sets) {words, sizeof(words)/sizeof(Word), sets}
+enum { FULL_RUN = 1, FAST_RUN = 3, CINEMA_RUN = 4 };
+static const struct { const Word *words; uint16_t n, sets; } k_runs[] = {
+    RUN(k_small, SET(43)), [FULL_RUN] = RUN(k_full, SET(FULL)),
+    RUN(k_shared, SET(43) | SET(FULL)), [FAST_RUN] = RUN(k_fast, SET(HFR75)),
+#ifdef PRO_MONITOR_43
+    [CINEMA_RUN] = RUN(k_cinema, SET(43) | SET(FULL))
+#endif
 };
 enum { RUNS = sizeof k_runs / sizeof k_runs[0] };
-_Static_assert(sizeof k_words == (1 + 79 + 143 + 23) * sizeof(Word), "runs cover the list");
 _Static_assert(sizeof(ProGateTable) == 28, "status ABI");
 ProGateTable g_pro_gate_table = {.version = 3};
 
@@ -40,6 +67,12 @@ ProGateTable g_pro_gate_table = {.version = 3};
 static uint32_t chosen(const uint8_t *b) {
     uint32_t rate = pro_movie_rate(b);
     if (b[0] != 44 || b[0x70] != 2) return PRO_GATE_TABLE_STOCK;
+#ifdef PRO_UHD_HFR
+    if (b[0x6c] == 8 && R8(TAIL) == 0) {
+        if (rate == 4) return PRO_GATE_TABLE_UHD50;
+        if (rate == 5) return PRO_GATE_TABLE_UHD60;
+    }
+#endif
     if (R8(TAIL) == ROW)
         return b[0x6c] == 8 && rate <= PRO_GATE_43_LAST ? PRO_GATE_TABLE_43 : PRO_GATE_TABLE_STOCK;
     if (R8(TAIL) == ROW_FULL)
@@ -59,29 +92,74 @@ enum { BUILT = 1u << PRO_GATE_TABLE_STOCK
 #ifdef PRO_FHD75
     | 1u << PRO_GATE_TABLE_HFR75
 #endif
+#ifdef PRO_UHD_HFR
+    | 1u << PRO_GATE_TABLE_UHD50 | 1u << PRO_GATE_TABLE_UHD60
+#endif
 };
 uint32_t pro_gate_selected(const uint8_t *b) {
     uint32_t set = chosen(b);
     return BUILT >> set & 1u ? set : PRO_GATE_TABLE_STOCK;
 }
 
-/* Stock opens pool mode 6 for 4K and mode 0 for Full HD (0x0232C3D0). A set
- * loads only for the mode it was made for. */
+/* 2.13 0x0232C3D0 chooses selector 3 or 4 for size 8 and stored rates
+ * 5/6. 0x0232C4B8 maps those to pools 3/4, not the 4:3 pool (6). */
 uint32_t pro_gate_for_pool(uint32_t mode) {
     uint32_t want = pro_gate_selected((const uint8_t *)(uintptr_t)PRO_GATE_BLOCK);
+#ifdef PRO_UHD_HFR
+    if (want == PRO_GATE_TABLE_UHD50 || want == PRO_GATE_TABLE_UHD60)
+        return mode == 3u || mode == 4u ? want : PRO_GATE_TABLE_STOCK;
+#endif
     return want && mode == (want == PRO_GATE_TABLE_HFR75 ? 0u : 6u) ? want : PRO_GATE_TABLE_STOCK;
 }
 
+static uint32_t active_word(const Word w, uint32_t on) {
+    return (on & (1u << FULL_RUN)) && w[3] ? w[3] : w[2];
+}
+
+#ifdef PRO_MONITOR_43
+/* 4:3 standby and Full HD 75p change some of the same standby sensor words.
+ * The two sets are never loaded together. */
+static __attribute__((noinline)) const uint32_t *other_mode_word(unsigned r, uint32_t a) {
+    if (a != 0x0274c0e8u && a != 0x0283f054u && a - 0x0275b7a0u > 0x28u) return 0;
+    unsigned o;
+    if (r == FAST_RUN) o = CINEMA_RUN;
+    else if (r == CINEMA_RUN) o = FAST_RUN;
+    else return 0;
+    for (unsigned i = 0; i < k_runs[o].n; ++i)
+        if (k_runs[o].words[i][0] == a) return k_runs[o].words[i];
+    return 0;
+}
+#endif
+
 /* Which runs hold their new words. Bit RUNS is set if one holds neither. */
-static uint32_t runs_on(void) {
-    const uint32_t *w = k_words[0];
+static uint32_t runs_on(uint32_t hfr) {
     uint32_t on = 0;
     for (unsigned r = 0; r < RUNS; ++r) {
         unsigned old = 0, new = 0;
-        for (unsigned i = 0; i < k_runs[r].n; ++i, w += 3) {
+        for (unsigned i = 0; i < k_runs[r].n; ++i) {
+            const uint32_t *w = k_runs[r].words[i];
+#ifdef PRO_UHD_HFR
+            /* Already checked against the complete active UHD set. */
+            if (hfr && pro_uhd_hfr_shared(w[0])) { ++old; continue; }
+#else
+            (void)hfr;
+#endif
             uint32_t v = R32(w[0]);
+#ifdef PRO_MONITOR_43
+            const uint32_t *other = other_mode_word(r, w[0]);
+            if (other) {
+                /* Each set has a marker that the other never changes. */
+                unsigned owner_other = r == FAST_RUN
+                    ? R32(0x025170f4u) == 0x83a03001u
+                    : R32(k_fast[0][0]) == k_fast[0][2];
+                if (owner_other && v == other[2]) {
+                    ++old;
+                    continue;
+                }
+            }
+#endif
             old += v == w[1];
-            new += v == w[2];
+            new += v == active_word(w, on);
         }
         if (new == k_runs[r].n) on |= 1u << r;
         else if (old != k_runs[r].n) on |= 1u << RUNS;
@@ -96,26 +174,43 @@ static uint32_t runs_of(uint32_t set) {
 }
 
 uint32_t pro_gate_table_loaded(void) {
-    uint32_t on = runs_on();
-    for (unsigned s = 0; s < PRO_GATE_TABLE_SETS; ++s)
+    uint32_t hfr = 0;
+#ifdef PRO_UHD_HFR
+    hfr = pro_uhd_hfr_check();
+    if (hfr == PRO_GATE_TABLE_MIXED) return hfr;
+#endif
+    uint32_t on = runs_on(hfr);
+    if (hfr) return on == 0 ? hfr : PRO_GATE_TABLE_MIXED;
+    for (unsigned s = 0; s < PRO_GATE_TABLE_UHD50; ++s)
         if (on == runs_of(s)) return s;
     return PRO_GATE_TABLE_MIXED;
 }
 
 /* The tables and a few code words are read-only to stock. Same method as the
  * word patcher at 0x0089F334, but without its request block, which USB uses. */
-static void store(uint32_t on) {
+static void store(uint32_t set) {
+    uint32_t on = runs_of(set);
     uint32_t cpsr, dacr;
     __asm__ volatile("mrs %0, cpsr\n cpsid if\n mrc p15, 0, %1, c3, c0, 0\n"
                      "mcr p15, 0, %2, c3, c0, 0\n isb" : "=&r"(cpsr), "=&r"(dacr) : "r"(~0u) : "memory");
-    const uint32_t *w = k_words[0];
     for (unsigned r = 0; r < RUNS; ++r)
-        for (unsigned i = 0; i < k_runs[r].n; ++i, w += 3) {
-            uint32_t v = w[on >> r & 1u ? 2 : 1];
+        for (unsigned i = 0; i < k_runs[r].n; ++i) {
+            const uint32_t *w = k_runs[r].words[i];
+#ifdef PRO_UHD_HFR
+            if (set >= PRO_GATE_TABLE_UHD50 && pro_uhd_hfr_shared(w[0])) continue;
+#endif
+            uint32_t v = (on >> r & 1u) ? active_word(w, on) : w[1];
+#ifdef PRO_MONITOR_43
+            if (!(on >> r & 1u) && other_mode_word(r, w[0]) &&
+                (on >> (r == FAST_RUN ? CINEMA_RUN : FAST_RUN) & 1u)) continue;
+#endif
             if (R32(w[0]) == v) continue;
             *(volatile uint32_t *)(uintptr_t)w[0] = v;
             __asm__ volatile("dmb sy\n mcr p15, 0, %0, c7, c10, 1" : : "r"(w[0]) : "memory");
         }
+#ifdef PRO_UHD_HFR
+    pro_uhd_hfr_store(set);
+#endif
     __asm__ volatile("dsb sy\n mcr p15, 0, %1, c3, c0, 0\n isb\n msr cpsr_c, %0\n"
                      /* Some words are instructions. Drop them from all four cores. */
                      "mcr p15, 0, %2, c7, c1, 0\n mcr p15, 0, %2, c7, c1, 6\n dsb sy\n isb"
@@ -127,15 +222,33 @@ static void store(uint32_t on) {
 uint32_t pro_gate_table_set(uint32_t want) {
     ProGateTable *s = &g_pro_gate_table;
     uint32_t have = pro_gate_table_loaded();
+    if (want >= PRO_GATE_TABLE_SETS || !(BUILT & (1u << want))) return 0;
     if (have == want) return 1;
-    for (unsigned i = 0; i < sizeof k_words / sizeof k_words[0]; ++i) {
-        uint32_t v = R32(k_words[i][0]);
-        if (v != k_words[i][1] && v != k_words[i][2]) {
-            ++s->failures;
-            return 0;
+#ifdef PRO_UHD_HFR
+    if (pro_uhd_hfr_check() == PRO_GATE_TABLE_MIXED) {
+        ++s->failures;
+        return 0;
+    }
+#endif
+    for (unsigned r = 0; r < RUNS; ++r) {
+        for (unsigned i = 0; i < k_runs[r].n; ++i) {
+            const uint32_t *w = k_runs[r].words[i];
+#ifdef PRO_UHD_HFR
+            if ((have == PRO_GATE_TABLE_UHD50 || have == PRO_GATE_TABLE_UHD60) &&
+                pro_uhd_hfr_shared(w[0])) continue;
+#endif
+            uint32_t v = R32(w[0]);
+#ifdef PRO_MONITOR_43
+            const uint32_t *other = other_mode_word(r, w[0]);
+            if (other && v == other[2]) continue;
+#endif
+            if (v != w[1] && v != w[2] && !(have == PRO_GATE_TABLE_FULL && w[3] && v == w[3])) {
+                ++s->failures;
+                return 0;
+            }
         }
     }
-    store(runs_of(want));
+    store(want);
     if (pro_gate_table_loaded() != want) {
         ++s->failures;
         return 0;
@@ -208,6 +321,9 @@ static uint32_t rec_allowed(void) {
 uint32_t pro_gate_rec_start(void) {
     volatile uint16_t *state = (volatile uint16_t *)(uintptr_t)UI_RECORD;
     if (rec_allowed()) {
+#ifdef PRO_RECDIAG
+        pro_recdiag_reset();
+#endif
         *state = 2;
         return ((uint32_t (*)(void))(uintptr_t)0x020bb544)();
     }
@@ -219,5 +335,8 @@ uint32_t pro_gate_rec_start(void) {
 /* 0x0220A4FC, the service command that bypasses the UI. */
 uint32_t pro_gate_rec_send(const void *request) {
     if (!rec_allowed()) return ~0u;
+#ifdef PRO_RECDIAG
+    pro_recdiag_reset();
+#endif
     return ((uint32_t (*)(const void *))(uintptr_t)0x021f6a0c)(request);
 }

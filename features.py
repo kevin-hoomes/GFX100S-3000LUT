@@ -160,6 +160,7 @@ OS_SOURCES: Tuple[str, ...] = (
     "pro_movie_mjpeg.c",
     "pro_movie_limit.c",
     "pro_movie_raw.c",
+    "pro_uhd_hfr.c",
     "pro_es_short.c",
     "pro_usb_readahead.c",
     "pro_usb_ssd.c",
@@ -192,6 +193,7 @@ ROOM_SOURCES: Tuple[str, ...] = (
     "pro_live_assist.c",
     "pro_usb_ssd.c",
     "pro_hdr_still.c",
+    "pro_uhd_hfr.c",
 )
 
 O3_SOURCES: Tuple[str, ...] = (
@@ -231,11 +233,12 @@ SOURCE_DEFINES: Dict[str, Tuple[str, ...]] = {
 # Code that belongs to a group and is compiled only with it.
 GROUP_DEFINES: Dict[str, Dict[str, str]] = {
     "movie_table": {"pro_native_menus.c": "-DPRO_MOVIE_TABLE=1"},
+    "uhd_hfr": {"pro_gate_table.c": "-DPRO_UHD_HFR=1"},
     "open_gate": {"pro_native_menus.c": "-DPRO_OPEN_GATE=1", "pro_gate_table.c": "-DPRO_OPEN_GATE=1"},
     "open_gate_full": {"pro_native_menus.c": "-DPRO_OPEN_GATE_FULL=1", "pro_gate_table.c": "-DPRO_OPEN_GATE_FULL=1"},
     "fhd75": {"pro_native_menus.c": "-DPRO_FHD75=1", "pro_gate_table.c": "-DPRO_FHD75=1", "pro_format_hooks.c": "-DPRO_FHD75=1"},
     "gate_rows": {n: "-DPRO_GATE_ROWS=1" for n in ("pro_native_menus.c", "pro_gate_table.c", "pro_format_hooks.c",
-                                                "pro_ui_font_icons.c")},
+                                                "pro_ui_font_icons.c", "pro_live_assist.c")},
     "rate_75p": {n: "-DPRO_RATE_75P=1" for n in ("pro_native_menus.c", "pro_gate_table.c", "pro_format_hooks.c",
                                               "pro_ui_font_icons.c")},
     "mjpeg": {"pro_native_menus.c": "-DPRO_MJPEG=1", "pro_movie_mjpeg.c": "-DPRO_MJPEG=1", "pro_message.c": "-DPRO_MJPEG=1"},
@@ -271,6 +274,7 @@ SIZE_FIRST_SOURCES: Tuple[str, ...] = (
     "pro_wifi_bcm43438_accel.c", "pro_ui_font_icons.c", "pro_gate_watch.c", "pro_gate_table.c",
     "pro_movie_shutter.c", "pro_movie_card.c", "pro_movie_encoder.c", "pro_movie_mjpeg.c", "pro_movie_limit.c",
     "pro_movie_raw.c",
+    "pro_uhd_hfr.c",
 )
 for _name in SIZE_FIRST_SOURCES:
     SOURCE_DEFINES[_name] = (*SOURCE_DEFINES.get(_name, ()), "-Oz", "-mno-unaligned-access")
@@ -599,7 +603,6 @@ EXPORTED_SYMS: Tuple[str, ...] = (
     "pro_movie_chunk_bound",
     "pro_movie_shutter",
     "pro_movie_encoder_map",
-    "pro_movie_queue_budget",
     "pro_movie_slow_card",
     "pro_movie_seconds_get",
     "pro_movie_seconds_draw",
@@ -613,6 +616,15 @@ EXPORTED_SYMS: Tuple[str, ...] = (
     "pro_movie_raw_pack",
     "pro_movie_raw_unpack",
     "pro_movie_raw_space",
+    "pro_uhd_hfr_window",
+    "pro_uhd_hfr_geom",
+    "pro_uhd_hfr_height_hook",
+    "pro_uhd_hfr_reference",
+    "pro_uhd_hfr_ready",
+    "pro_uhd_hfr_retire",
+    "pro_uhd_hfr_ring",
+    "pro_uhd_hfr_capture",
+    "pro_uhd_hfr_meta",
     "g_pro_es_short",
     "pro_es_short_first",
     "pro_es_short_read",
@@ -803,7 +815,6 @@ AAPCS_SYM_ORDER: Tuple[str, ...] = (
     "pro_gate_rec_send",
     "pro_movie_shutter",
     "pro_movie_encoder_map",
-    "pro_movie_queue_budget",
     "pro_movie_slow_card",
     "pro_movie_seconds_get",
     "pro_movie_seconds_draw",
@@ -878,6 +889,11 @@ AAPCS_SYM_ORDER: Tuple[str, ...] = (
     "gfx_pro_tramp_clarity_mix_live",
     "gfx_pro_tramp_clarity_mix_live_end",
     "gfx_pro_tramp_clarity_photo_joins",
+    "pro_uhd_hfr_window",
+    "pro_uhd_hfr_geom",
+    "pro_uhd_hfr_height_hook",
+    "pro_uhd_hfr_capture",
+    "pro_uhd_hfr_meta",
 )
 
 # Zero-clobber atomic A/B trampolines (preserve caller r0-r12 / NZCV).
@@ -892,6 +908,10 @@ ZCLOB_SYM_ORDER: Tuple[str, ...] = (
     "gfx_pro_tramp_fsim_card_hdr",         # Mid-fn @ 0x03DA01C4: replays ldr r3,[r11,#-0xfc]; cmp r3,#0
     "gfx_pro_tramp_fsim_desc_h",           # Mid-fn @ 0x03DA1B30: preserves mid-fn r6
     "gfx_pro_tramp_pdaf_row_guard",        # 0x0254A8B4: r12 holds the first sample
+    "pro_uhd_hfr_reference",
+    "pro_uhd_hfr_ready",
+    "pro_uhd_hfr_retire",
+    "pro_uhd_hfr_ring",
 )
 
 # Optional USB debug-gate hook (enabled only with --debug-gate).
@@ -1006,6 +1026,13 @@ FEATURES: Dict[str, FeatureGroup] = {
         status="experimental",
         required=False,
         summary="Opens the row of fhd75. In no ready-made set. On a camera the 75p mode stopped Live View from restarting, and the menu no longer reacted.",
+    ),
+    "uhd_hfr": FeatureGroup(
+        key="uhd_hfr",
+        title="4K 50p and 59.94p",
+        status="experimental",
+        required=False,
+        summary="4K 16:9 at 50p and 59.94p, from the camera's own fast readout. 4:3 stays at 29.97p and below. Needs a camera test.",
     ),
     "movie_buffers": FeatureGroup(
         key="movie_buffers",
@@ -1221,7 +1248,7 @@ PROFILES: Dict[str, Tuple[str, ...]] = {
     "stills": ("core", "menus", "turbo", "touch_exif", "af_capture", "hwlut", "stills",
                "uhdr", "multiframe", "held_frames", "series", "series_nd", "series_trails", "series_hdr", "capture_merge", "shooting", "hdr_heif", "picture", "card_files", "sleep_rail", "soft_sleep", "messages", "shutter_lag", "lcd_refresh"),
     "cinema": ("core", "menus", "turbo", "touch_exif", "hwlut", "cinema", "movie_table", "open_gate", "open_gate_full",
-               "fhd75", "movie_buffers", "mjpeg", "card_files", "audio_tc", "sleep_rail", "soft_sleep", "messages", "shutter_lag", "lcd_refresh"),
+               "uhd_hfr", "fhd75", "movie_buffers", "mjpeg", "card_files", "audio_tc", "sleep_rail", "soft_sleep", "messages", "shutter_lag", "lcd_refresh"),
     # The drive code writes to a disk and has never run on a camera, so it must be asked for by name.
     "full": tuple(FEATURES),
 }
@@ -1236,6 +1263,7 @@ FEATURE_NEEDS: Dict[str, Tuple[str, ...]] = {
     "fhd75": ("menus", "cinema", "movie_table"),
     "gate_rows": ("menus", "cinema", "movie_table", "open_gate"),
     "rate_75p": ("menus", "cinema", "movie_table", "fhd75"),
+    "uhd_hfr": ("menus", "cinema", "movie_table"),
     "movie_buffers": ("cinema",),
     "mjpeg": ("menus", "cinema"),
     "movie_raw": ("menus", "cinema"),
@@ -1288,6 +1316,71 @@ EYE_WINDOW36_HOOK = HookSpec("eye_window36", "af_capture", "word", 0x025A7A90,
                              0xE3A03028, word_val=0xE3A03024)
 USB_EVENT_HOOK = HookSpec("usb_device_event", "comms_diag", "branch", 0x021ABC24,
                           0xE2143C0F, "gfx_pro_tramp_usb_event")
+
+# Opt-in trial only. This is a B inside the Live View size builder, not a BL.
+# GFX Cinema Firmware uses the same point, after the HDMI check.
+MONITOR_43_HOOK = HookSpec("monitor_43", "open_gate_full", "branch", 0x0250FD9C,
+                           0xE30D3278, "pro_monitor_43")
+
+# One dispatcher distinguishes these calls by their return address.
+MONITOR_CINEMA_HOOKS = (
+    HookSpec("cinema_local_layout", "open_gate_full", "branch", 0x0132AA7C,
+             0xEB00FE78, "pro_cinema_call", True),
+    HookSpec("cinema_sensor_original_0", "open_gate_full", "branch", 0x024FF6C4,
+             0xEB002835, "pro_cinema_call", True),
+    HookSpec("cinema_sensor_original_1", "open_gate_full", "branch", 0x02501F9C,
+             0xEB001DFF, "pro_cinema_call", True),
+)
+
+MONITOR_MODE4_HOOKS = (
+    HookSpec("cinema_image_ratio", "open_gate_full", "branch", 0x012E2368,
+             0xEBFFEF74, "pro_cinema_call", True),
+    HookSpec("cinema_lv_ratio_0", "open_gate_full", "branch", 0x02510B78,
+             0xEBB862AB, "pro_cinema_call", True),
+    HookSpec("cinema_lv_ratio_1", "open_gate_full", "branch", 0x02511840,
+             0xEBB85F79, "pro_cinema_call", True),
+    HookSpec("cinema_encode_pair", "open_gate_full", "branch", 0x0233D5DC,
+             0xE1D140B0, "pro_cinema_pair"),
+    HookSpec("cinema_encode_aspect", "open_gate_full", "branch", 0x0233D760,
+             0xE5D358DA, "pro_cinema_aspect"),
+)
+
+# Load the queued preview width before checking whether an LCD/EVF switch is complete.
+MONITOR_SWITCH_HOOK = HookSpec("monitor_switch", "open_gate_full", "branch", 0x0251329C,
+                               0xE7933002, "pro_monitor_switch")
+
+# Local preview submission. The wrapper restores the queued EVF chroma
+# before the stock call programs the panel.
+MONITOR_SUBMIT_HOOKS = (
+    HookSpec("monitor_submit_0", "open_gate_full", "branch", 0x025171F8,
+             0xEBFFEF01, "pro_monitor_submit", True),
+    HookSpec("monitor_submit_1", "open_gate_full", "branch", 0x02517288,
+             0xEBFFEEDD, "pro_monitor_submit", True),
+    HookSpec("monitor_submit_2", "open_gate_full", "branch", 0x025199E4,
+             0xEBFFE506, "pro_monitor_submit", True),
+)
+
+# Optional recording diagnostics. Each wrapper returns the stock result.
+RECDIAG_HOOKS = (
+    HookSpec("recdiag_encoder_0", "open_gate_full", "branch", 0x0234407C, 0xEBFFB331, "pro_recdiag_encoder", True),
+    HookSpec("recdiag_encoder_1", "open_gate_full", "branch", 0x02344188, 0xEBFFB2EE, "pro_recdiag_encoder", True),
+    HookSpec("recdiag_encoder_2", "open_gate_full", "branch", 0x023442E0, 0xEBFFB298, "pro_recdiag_encoder", True),
+    HookSpec("recdiag_queue_3", "open_gate_full", "branch", 0x02332274, 0xEBFFF721, "pro_recdiag_queue", True),
+    HookSpec("recdiag_queue_4", "open_gate_full", "branch", 0x02344630, 0xEBFFAE32, "pro_recdiag_queue", True),
+    HookSpec("recdiag_time_5", "open_gate_full", "branch", 0x023440AC, 0xEBFFBD67, "pro_recdiag_time", True),
+    HookSpec("recdiag_time_6", "open_gate_full", "branch", 0x02344158, 0xEBFFBD3C, "pro_recdiag_time", True),
+    HookSpec("recdiag_time_7", "open_gate_full", "branch", 0x02344204, 0xEBFFBD11, "pro_recdiag_time", True),
+    HookSpec("recdiag_time_8", "open_gate_full", "branch", 0x02343CD8, 0xEBFFBE5C, "pro_recdiag_time", True),
+    HookSpec("recdiag_time_9", "open_gate_full", "branch", 0x02343DC8, 0xEBFFBE20, "pro_recdiag_time", True),
+    HookSpec("recdiag_file_end_10", "open_gate_full", "branch", 0x02344148, 0xEBFFBC0F, "pro_recdiag_file_end", True),
+    HookSpec("recdiag_file_end_11", "open_gate_full", "branch", 0x02343DB8, 0xEBFFBCF3, "pro_recdiag_file_end", True),
+    HookSpec("recdiag_drop_12", "open_gate_full", "branch", 0x02343E2C, 0xEBFFBC6C, "pro_recdiag_drop", True),
+    HookSpec("recdiag_second_13", "open_gate_full", "branch", 0x02339E50, 0xEB00065F, "pro_recdiag_second", True),
+    HookSpec("recdiag_final_14", "open_gate_full", "branch", 0x02339EE0, 0xEB000702, "pro_recdiag_final", True),
+    HookSpec("recdiag_media_15", "open_gate_full", "branch", 0x0233B9A4, 0xEBFFFCE8, "pro_recdiag_media", True),
+    HookSpec("recdiag_media_16", "open_gate_full", "branch", 0x0233BEC4, 0xEBFFFBA0, "pro_recdiag_media", True),
+    HookSpec("recdiag_media_17", "open_gate_full", "branch", 0x0233D4D8, 0xEBFFF61B, "pro_recdiag_media", True),
+)
 
 # Only in --feature-tests builds. Observe an existing still job once per stock call.
 LSRAW_TIMING_HOOK = HookSpec("lsraw_observe_submit", "stills", "branch", 0x02298560,
@@ -1536,8 +1629,6 @@ HOOK_SPECS: Tuple[HookSpec, ...] = (
     HookSpec("movie_shutter", "cinema", "branch", 0x02502694, 0xEB0025DC, "pro_movie_shutter", True),
     # The encoder's page table, built once per start. Adds reference memory for 3840 x 2880 only
     HookSpec("movie_encoder_map", "open_gate_full", "branch", 0x012035AC, 0xEB000C1C, "pro_movie_encoder_map", True),
-    # Record start publishes queue depth = type-28 count - 11. 16 pictures would leave 5.
-    HookSpec("movie_queue_budget", "open_gate_full", "branch", 0x02342F24, 0xEBFFB079, "pro_movie_queue_budget", True),
     # The only stock step that reports a movie stopped by a slow card
     HookSpec("movie_slow_card", "cinema", "branch", 0x01F8320C, 0xEB068E67, "pro_movie_slow_card", True),
     # Remaining recording time with an added bitrate: the table read, and the one drawing step that reads it directly
@@ -1583,6 +1674,22 @@ HOOK_SPECS: Tuple[HookSpec, ...] = (
     HookSpec("play_43_clock", "open_gate", "word", 0x04376D50, 0xE3530C0F, word_val=0xE3530EB4),
     HookSpec("play_43_pitch", "open_gate", "word", 0x01201E78, 0xE313007F, word_val=0xE313003F),
     HookSpec("imx461_mode_set", "cinema", "branch", 0x02509964, 0xE92D4870, "gfx_pro_tramp_imx461_mode_set"),
+    # 4K 16:9 at 50p and 59.94p. The UHD rate list stops at 29.97p in stock.
+    HookSpec("uhd_hfr_rate_50", "uhd_hfr", "word", 0x014187B4, 0x00000002, word_val=0x00000004),
+    HookSpec("uhd_hfr_rate_60", "uhd_hfr", "word", 0x014187B8, 0x00000003, word_val=0x00000005),
+    HookSpec("uhd_hfr_window", "uhd_hfr", "branch", 0x0239AC0C, 0xE92D4800, "pro_uhd_hfr_window"),
+    HookSpec("uhd_hfr_geom", "uhd_hfr", "branch", 0x02295D1C, 0xE3500001, "pro_uhd_hfr_geom"),
+    HookSpec("uhd_hfr_height", "uhd_hfr", "branch", 0x022ACBB0, 0xE2400001, "pro_uhd_hfr_height_hook"),
+    HookSpec("uhd_hfr_reference", "uhd_hfr", "branch", 0x024D8430, 0xE59F4060, "pro_uhd_hfr_reference"),
+    HookSpec("uhd_hfr_ready", "uhd_hfr", "branch", 0x024D8884, 0xE5D335F4, "pro_uhd_hfr_ready"),
+    HookSpec("uhd_hfr_retire", "uhd_hfr", "branch", 0x024D3654, 0xE5933034, "pro_uhd_hfr_retire"),
+    HookSpec("uhd_hfr_ring", "uhd_hfr", "branch", 0x024D0C40, 0xE51B3010, "pro_uhd_hfr_ring"),
+    HookSpec("uhd_hfr_capture", "uhd_hfr", "branch", 0x024D49B4, 0xEBFFFB14, "pro_uhd_hfr_capture", True),
+    HookSpec("uhd_hfr_meta_0", "uhd_hfr", "branch", 0x024CD4E8, 0xEB002BEB, "pro_uhd_hfr_meta", True),
+    HookSpec("uhd_hfr_meta_1", "uhd_hfr", "branch", 0x024CD534, 0xEB002BD8, "pro_uhd_hfr_meta", True),
+    HookSpec("uhd_hfr_meta_2", "uhd_hfr", "branch", 0x024CD580, 0xEB002BC5, "pro_uhd_hfr_meta", True),
+    HookSpec("uhd_hfr_meta_3", "uhd_hfr", "branch", 0x024CD5C8, 0xEB002BB3, "pro_uhd_hfr_meta", True),
+    HookSpec("uhd_hfr_meta_4", "uhd_hfr", "branch", 0x024CD610, 0xEB002BA1, "pro_uhd_hfr_meta", True),
     # Audio DSP (wave_* routed via zclob stubs to preserve live r12)
     # AUDIO FILTER: every write of a microphone register that LIMIT or VOICE changes, in stock's audio task
     HookSpec("audio_int_drc2", "audio_tc", "branch", 0x01292B58, 0xEBFFFCE6, "gfx_pro_audio_write_int", True),
@@ -1687,6 +1794,10 @@ def without_left_out(enabled, os_sources, exports, shared, immutable, aapcs, zcl
     if "clarity_ahead" not in enabled:
         gone = lambda n: "clarity" in n
         exports, shared, aapcs, zclob = drop(exports, gone), drop(shared, gone), blank(aapcs, gone), blank(zclob, gone)
+    if "uhd_hfr" not in enabled:
+        gone = lambda n: n.startswith("pro_uhd_hfr_")
+        os_sources = drop(os_sources, lambda n: n == "pro_uhd_hfr.c")
+        exports, aapcs, zclob = drop(exports, gone), blank(aapcs, gone), blank(zclob, gone)
     if "usb_ssd" not in enabled:
         gone = lambda n: "_ssd" in n
         os_sources = drop(os_sources, lambda n: n == "pro_usb_ssd.c")

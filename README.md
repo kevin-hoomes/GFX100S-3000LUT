@@ -1,25 +1,98 @@
 # GFX100S-3000LUT
 
-GFX100S 固件补丁，特色是从 SD 卡使用最多约 4096 个 LUT：`LT1` 到 `LT64` 共 64 个文件夹，每个文件夹最多 64 个 `.CUB`。原来的 `.CUBE` 文件要把最后的 `E` 删掉。相机内存里一次只加载当前选中的那一个 LUT，其余文件留在卡上。
+[中文](#中文) · [English](#english) · [详细说明 / Detailed reference](#before-you-try-it)
+
+## 中文
+
+GFX100S-3000LUT 是适用于富士 GFX100S、官方固件 2.13 的实验性固件补丁。相机从 SD 卡启动补丁，补丁只在内存中运行，不写入相机内部闪存。当前版本为第 25 版（监视功能修订版 8），基于 [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) 0.2。
+
+### 主要功能
+
+- **SD 卡 LUT：** `LT1` 到 `LT64` 共 64 个文件夹，每个文件夹最多 64 个 `.CUB` 文件，整张卡最多可存放 4096 个 LUT。相机一次只加载当前选中的 LUT。
+- **4:3 全画幅视频：** 4K（3840×2880）和 2.9K（2880×2160）使用相同的取图范围。LCD（1024×768）和电子取景器 EVF（1280×960）均以 4:3 满屏显示。
+- **监视叠加层：** 保留相机原有文字显示；录制时显示红色边框，右下角显示绿色亮度波形。4:3 待机时也显示波形。叠加层不会写入录制文件。
+- **其他功能：** 4K 16:9 的 50p 和 59.94p（实验性）、胶片模拟、Log 配置、高码率录制、RAW 视频，以及照片和自动对焦辅助功能。
+
+| 视频模式 | 分辨率 | 帧率 | 当前测试情况 |
+|---|---|---|---|
+| 4K 4:3 | 3840×2880 | 23.98、24p | 第 24 版已在实机上确认可用；第 25 版沿用相同的取图和缓冲区参数 |
+| 2.9K 4:3 | 2880×2160 | 23.98、24、25、29.97p | 第 25 版改用与 4K 4:3 相同的流程，已通过模拟测试，尚待实机确认 |
+| 4K 16:9 高帧率 | 3840×2160 | 50、59.94p | 实验性功能，使用快速传感器读取 |
+
+### 构建和使用
+
+1. 准备 Python 3.10 或更高版本、LLVM 工具链，以及你自己的官方固件 `FWUP0026.DAT`。详细要求见 [构建说明](#build-it)。
+2. 在项目目录中运行以下命令。`--monitor-43` 用于启用最新的 4:3 满屏显示。
+
+```bash
+python3 patch.py --check /path/to/FWUP0026.DAT
+python3 patch.py --input /path/to/FWUP0026.DAT --profile full --monitor-43 --output build/full
+python3 verify.py build/full
+```
+
+3. 备份 SD 卡。将同一次构建生成的 `ffinit.bin` 和 `ffboot.bin` 一起复制到 SD 卡根目录，插入**卡槽 1**，使用**充满电的电池**开机。
+4. 将 LUT 放入 `LT1`、`LT2` 等文件夹。`.CUBE` 文件需改名为 `.CUB`。在 LUT FOLDER 中选择文件夹，在 LUT FILE 中选择文件。开机后 CUSTOM 3D LUT 默认为 STILLS + DISPLAY，并加载 `LT1` 中的第一个 LUT。详见 [LUT 说明](docs/LUTS.md)。
+5. 在视频菜单的 MOVIE MODE 中选择 4K 4:3 或 2.9K 4:3。相机可回放 2880×2160 视频；3840×2880 视频需复制到电脑上播放。
+
+### 注意事项和恢复
+
+这是测试版本，请先录制短片并检查文件，不要用于无法重拍的内容。相机可能死机或损坏文件；出现红色温度警告时，请关机并冷却至少 20 分钟。新增菜单中的选项在关机后不会保存，部分选项还会改变相机自身保存的设置，详见 [使用前说明](#before-you-try-it)。
+
+恢复原厂固件：关机（无响应时取出电池），从卡槽 1 的 SD 卡中**同时删除** `ffinit.bin` 和 `ffboot.bin`，取出电池十秒后重新开机。不要只删除其中一个文件。
+
+## English
+
+GFX100S-3000LUT is an experimental firmware patch for the Fujifilm GFX100S running official firmware 2.13. The camera starts the patch from an SD card, and the patch runs in memory without writing to the camera's internal flash. The current version is build 25 (monitor revision 8), based on [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) 0.2.
+
+### Main features
+
+- **SD card LUTs:** 64 folders, `LT1` to `LT64`, each holding up to 64 `.CUB` files, for up to 4096 LUTs on one card. The camera loads only the currently selected LUT.
+- **4:3 open-gate video:** 4K (3840×2880) and 2.9K (2880×2160) capture the same area. Both the LCD (1024×768) and the electronic viewfinder (1280×960) show the 4:3 image full screen.
+- **Monitoring overlays:** The camera's text remains visible. Recording shows a red border, and a green luma waveform appears at the lower right. The waveform also appears during 4:3 standby. These overlays are not written to recorded files.
+- **Other features:** Experimental 4K 16:9 at 50p and 59.94p, film simulations, log profiles, high-bitrate recording, RAW video, and photography and autofocus assists.
+
+| Video mode | Resolution | Frame rates | Current test status |
+|---|---|---|---|
+| 4K 4:3 | 3840×2880 | 23.98, 24p | Confirmed working on the camera with build 24; build 25 uses the same capture and buffer settings |
+| 2.9K 4:3 | 2880×2160 | 23.98, 24, 25, 29.97p | Build 25 uses the same pipeline as 4K 4:3; passed simulation and awaits a camera test |
+| 4K 16:9 high frame rate | 3840×2160 | 50, 59.94p | Experimental; uses fast sensor readout |
+
+### Build and use
+
+1. Install Python 3.10 or newer and the LLVM toolchain, and have your own copy of the official firmware `FWUP0026.DAT`. See [Build it](#build-it) for the full requirements.
+2. Run the following commands in the project directory. `--monitor-43` enables the latest full-screen 4:3 display.
+
+```bash
+python3 patch.py --check /path/to/FWUP0026.DAT
+python3 patch.py --input /path/to/FWUP0026.DAT --profile full --monitor-43 --output build/full
+python3 verify.py build/full
+```
+
+3. Back up the SD card. Copy `ffinit.bin` and `ffboot.bin` from the same build to the root of the card, insert it into **slot 1**, and switch on with a **full battery**.
+4. Put LUTs in `LT1`, `LT2` and the other folders. Rename `.CUBE` files to `.CUB`. Choose a folder with LUT FOLDER and a file with LUT FILE. CUSTOM 3D LUT starts as STILLS + DISPLAY and loads the first LUT in `LT1`. See [LUT instructions](docs/LUTS.md).
+5. In the movie menu, choose 4K 4:3 or 2.9K 4:3 under MOVIE MODE. The camera can play 2880×2160 clips; copy 3840×2880 clips to a computer to play them.
+
+### Precautions and recovery
+
+This is a test release. Record and check a short clip first, and do not use it for footage you cannot repeat. The camera can freeze or damage files. If the red temperature warning appears, switch the camera off and let it cool for at least 20 minutes. Choices in the added menus are lost when the camera is switched off, and some choices change settings stored by the camera itself. See [Before you try it](#before-you-try-it).
+
+To return to the original firmware, switch the camera off (or remove the battery if it does not respond), delete **both** `ffinit.bin` and `ffboot.bin` from the card in slot 1, remove the battery for ten seconds, and switch on again. Never delete only one of the two files.
+
+---
+
+## Source and version / 来源与版本
 
 This tree is based on [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) **0.2**, tag [`v0.2`](https://github.com/YutingXu/GFX100SFirmwarePatch/releases/tag/v0.2), commit [`eb4f15e216a5b273f7ce2d41145ba94cdf9c2a9c`](https://github.com/YutingXu/GFX100SFirmwarePatch/commit/eb4f15e216a5b273f7ce2d41145ba94cdf9c2a9c), published on 24 December 2026. The licence stays GPL-2.0-only. [NOTICE.md](NOTICE.md) keeps the upstream credits and names the later changes.
 
-Changes on top of that release:
+本项目基于上述上游版本，采用 GPL-2.0-only 许可证。4:3 满屏流程参考了 [YuYue1208/gfx-cinema-firmware](https://github.com/YuYue1208/gfx-cinema-firmware) v9.2.1。 / The full-screen 4:3 pipeline follows [YuYue1208/gfx-cinema-firmware](https://github.com/YuYue1208/gfx-cinema-firmware) v9.2.1.
 
-- LUT FOLDER chooses LT1 to LT64. LUT FILE reads every `.CUB` name in that folder, up to 64 files, and shows the file name. A `.CUBE` file must be renamed to `.CUB`. 64 folders times 64 files is 4096 LUTs on the card.
-- CUSTOM 3D LUT starts as STILLS + DISPLAY. At the shooting screen the camera loads the first name in `LT1`. Choosing another LT folder lists that folder and loads its first file.
-- 4:3 recording uses the same sensor window for requests 91 to 94 and 95 to 98, so the lower part of the picture is no longer damaged.
-- 3840 x 2880 keeps the stock picture queue of 11. The queue fix still needs a camera test.
+See the [changelog](CHANGELOG.md), [4:3 monitoring documentation](docs/LIVE_ASSIST.md) and [movie format documentation](docs/CINEMA_FORMATS.md). / 更新记录见 [CHANGELOG](CHANGELOG.md)，4:3 监视和视频格式的技术说明见上述文档。
 
-用法、CUB 命名和限制见 [docs/LUTS.md](docs/LUTS.md)。
-
-Experimental extra features for the Fujifilm GFX100S with firmware 2.13. The camera starts them from an SD card. You build the two card files on your own computer from your own copy of the official firmware.
-
-> **0.2 is a test release for people who want to try things and report bugs.** Do not use it for pictures you cannot repeat. Most features have only been tested in simulation, not on a camera.
-
-**The public build of 0.2 has never started on a camera.** It was published on 24 December 2026, before that first start, on purpose and not by oversight. A test build made from exactly the same source, with extra diagnostics, ran on one GFX100S on 23 December 2026. The features below still need testing.
+The detailed reference below records the individual features and the results of earlier tests. / 下文详细介绍各项功能，并保留了早期版本的测试记录。
 
 ## Before you try it
+
+中文：大多数新增功能需要在菜单中开启，关机后不保存新增菜单的选择。部分功能会更改相机保存的胶片模拟、动态范围等设置。补丁不写入内部闪存。使用前请备份 SD 卡。
 
 **Most new features are off when the camera starts.** You switch them on one at a time in the menus. CUSTOM 3D LUT starts as STILLS + DISPLAY, and the first LUT in `LT1` is loaded at the shooting screen. Some speed-ups to the camera's own code are always active. So is one change to power saving: while a computer is connected by USB, the camera's screen power saving is skipped. This comes from reading the code. The new BACK in the menus is always active too. Only some of the lists have been tried on a camera. So is the photo behind STORING when you press PLAY right after a single photo with Clarity on. So are two fixes in Playback, for a clip that doesn't open and for clips that the camera can't play. Only tested in simulation, not yet tried on a camera.
 
@@ -38,6 +111,8 @@ Experimental extra features for the Fujifilm GFX100S with firmware 2.13. The cam
 
 ### Going back to the normal camera
 
+中文：关机后，从卡槽 1 的 SD 卡中同时删除两个启动文件，取出电池十秒再开机。恢复后请检查相机设置。
+
 1. Switch the camera off. If it does not react, take the battery out.
 2. Delete both `ffinit.bin` and `ffboot.bin` from the card in slot 1, or use another card. Never leave only one of them: the camera can then stay dark.
 3. Take the battery out for ten seconds, put it back and switch on.
@@ -52,6 +127,8 @@ Check your film simulation, dynamic range, D range priority, smooth skin effect,
 
 ## Build it
 
+中文：使用自己的 GFX100S 2.13 官方固件构建。`full` 配置包含全部功能；`--monitor-43` 启用两种 4:3 尺寸的最新满屏显示。首次构建需要联网获取启动加载文件。
+
 You need:
 
 - A Mac or Linux computer with **Python 3.10 or newer**. There are no Python packages to install.
@@ -64,7 +141,7 @@ You need:
 python3 patch.py --check /path/to/FWUP0026.DAT
 
 # 2. Build
-python3 patch.py --input /path/to/FWUP0026.DAT --profile full --output build/full
+python3 patch.py --input /path/to/FWUP0026.DAT --profile full --monitor-43 --output build/full
 
 # 3. Check the result with a separate program
 python3 verify.py build/full
@@ -87,6 +164,8 @@ Useful options: `--no-quick-boot` to build without the smaller files, `--list-fe
 
 ## What has been tested
 
+中文：下表区分实机测试、部分实机测试、仅模拟测试和需要重新测试的功能。未特别注明新版本的记录来自早期测试。
+
 - **Camera:** it worked on one GFX100S, on an earlier test build with the same feature. 0.2 is a newer build.
 - **Partly:** some of it worked on the camera. The rest has only passed simulation.
 - **Simulation:** experimental, and off until you choose it. It passes offline tests that run camera code on a computer. It has not been shown to work on a camera.
@@ -97,6 +176,8 @@ So far there are only a few test photos and clips, all from one camera. Another 
 Please [report what you find](../../issues/new/choose), including things that work.
 
 ### Photos
+
+中文：照片功能及其测试状态。
 
 | Feature | Menu | Status |
 |---|---|---|
@@ -128,6 +209,8 @@ With Live GND or HDR JPEG on, wait until the camera has finished saving before y
 
 ### Movies
 
+中文：视频功能及其测试状态。
+
 | Feature | Menu | Status |
 |---|---|---|
 | Log profiles on top of the camera's F-LOG | OPENLOG / HLG | Simulation. Not yet tried on a camera. Only the earlier flat profiles were recorded on a camera. See [Movie profiles](#movie-profiles). |
@@ -135,8 +218,9 @@ With Live GND or HDR JPEG on, wait until the camera has finished saving before y
 | 500 Mb/s in UHD, 24p and 29.97p | MOVIE MODE | Camera. A clip of 60 seconds at 29.97p had all of its 1,800 frames. Short clips reached 499 to 503 Mb/s. Needs a very fast card. |
 | 500 Mb/s in other sizes and rates, 600 and 720 Mb/s outside Full HD | MOVIE MODE | Simulation. High-speed movie keeps the camera's own bitrates. Needs a very fast card. |
 | 600 and 720 Mb/s in Full HD | MOVIE MODE | Partly, experimental. Upper targets, not proven: two short clips reached about 195 Mb/s. Uses a larger buffer than the camera does. |
-| 4:3 at 2880 x 2160, 23.98, 24, 25 and 29.97p | MOVIE MODE | Partly. On a camera, an earlier build recorded 2880 x 2160 chosen in the menu, 11 seconds each at 23.98p and 29.97p, with all 264 and 330 frames. With build 0.2-m7, the build before the movie-rate fix, 10 seconds at 23.98p had all 240 frames, but a recording at 29.97p could not be stopped, and the clip was lost. With the fix, in build 0.2-m8, 11 seconds each at 23.98p and 29.97p ended normally, with all 264 and 330 frames. So did 10 seconds at 23.98p and 11 seconds at 29.97p with build 0.2-m9, with all 240 and 330 frames, and three clips of 10 seconds at 24p, with all 240 frames each. 25p was only recorded with the size loaded over USB. Playing these clips in the camera has a row of its own below. See [Known issues](#known-issues). |
-| 4:3 at 3840 x 2880, 23.98 and 24p | MOVIE MODE | Partly. On a camera, with the test form of 0.2-m9, three short clips were recorded, all at 23.98p, Long GOP and 100 Mb/s: two in H.264, 3 and 4 seconds, and one in H.265, 5 seconds. The two H.264 clips were decoded completely on a computer, all 72 and 96 pictures, with no fault seen in the lower quarter. The H.265 clip has all 120 pictures by its header. The first 67 were decoded, with no fault seen, and the other 53 have not been checked. 24p has only been tested in simulation. The camera can't play these files. |
+| 4:3 at 2880 x 2160, 23.98, 24, 25 and 29.97p | MOVIE MODE | Partly. Build 25 shares the full-screen 4:3 pipeline with 3840 x 2880 and has passed replay tests; camera test pending. Earlier camera tests: on a camera, an earlier build recorded 2880 x 2160 chosen in the menu, 11 seconds each at 23.98p and 29.97p, with all 264 and 330 frames. With build 0.2-m7, the build before the movie-rate fix, 10 seconds at 23.98p had all 240 frames, but a recording at 29.97p could not be stopped, and the clip was lost. With the fix, in build 0.2-m8, 11 seconds each at 23.98p and 29.97p ended normally, with all 264 and 330 frames. So did 10 seconds at 23.98p and 11 seconds at 29.97p with build 0.2-m9, with all 240 and 330 frames, and three clips of 10 seconds at 24p, with all 240 frames each. 25p was only recorded with the size loaded over USB. Playing these clips in the camera has a row of its own below. See [Known issues](#known-issues). |
+| 4K 16:9 at 50p and 59.94p | MOVIE MODE, frame rate | Experimental. Fast readout, not full-height 4K. 4:3 does not get these rates. The tester reported 59.94p working on an earlier build; build 25 passed replay tests for both rates. |
+| 4:3 at 3840 x 2880, 23.98 and 24p | MOVIE MODE | Camera. The tester confirmed that 4K 4:3 works with build 24 and `--monitor-43`. Earlier camera tests: on a camera, with the test form of 0.2-m9, three short clips were recorded, all at 23.98p, Long GOP and 100 Mb/s: two in H.264, 3 and 4 seconds, and one in H.265, 5 seconds. The two H.264 clips were decoded completely on a computer, all 72 and 96 pictures, with no fault seen in the lower quarter. The H.265 clip has all 120 pictures by its header. The first 67 were decoded, with no fault seen, and the other 53 have not been checked. 24p has only been tested in simulation. The camera can't play these files. |
 | MJPEG in Full HD, up to 29.97p | FILE FORMAT, choice MJPEG | Retest, experimental. The new version is only tested in simulation, not yet tried on a camera. The camera can't play these clips. See [Known issues](#known-issues). |
 | RAW 2.3K movies, 2304 x 1296 from the middle of the picture, 23.98 to 29.97p | FILE FORMAT, choice RAW 2.3K | Partly, experimental. On a camera, one clip of 5 seconds at 23.98p was recorded at about 37 MB/s, and all 120 frames are in the file. By the numbers they match a RAW photo of the same scene. Converted frames were looked at as pictures on 23 December 2026: a natural picture, no faults seen at 200 percent. Nobody has tried them in an editing program. 24, 25 and 29.97p, RAW 3K and RAW 4K have only been tested in simulation. See [RAW movies](#raw-movies). |
 | RAW 3K movies, 3072 x 1728 from the middle, 23.98 to 29.97p | FILE FORMAT, choice RAW 3K | Simulation, experimental. See [RAW movies](#raw-movies). |
@@ -146,6 +230,8 @@ With Live GND or HDR JPEG on, wait until the camera has finished saving before y
 | Shutter angle, synchro scan, audio filter | MOVIE and AUDIO menus | Simulation |
 
 ### Focus, screen and connection
+
+中文：对焦、屏幕和连接功能及其测试状态。
 
 | Feature | Menu | Status |
 |---|---|---|
@@ -228,6 +314,8 @@ One press takes a series of photos. The camera then reads them back from the car
 
 ### RAW movies
 
+中文：RAW 视频是实验性功能，可使用 `tools/movie_raw.py` 转换为 DNG 和 WAV。
+
 Experimental. RAW 2.3K was recorded once on a camera, for 5 seconds at 23.98p, with an earlier build. RAW 3K, RAW 4K and the other rates were tested in simulation only.
 
 | Choice in FILE FORMAT | Picture | Rates | Card by calculation | One minute as DNG at 24p |
@@ -245,6 +333,8 @@ More in [docs/MOVIE_RAW.md](docs/MOVIE_RAW.md).
 
 ### Movie profiles
 
+中文：视频 Log 配置基于相机自身的 F-LOG；HLG 配置的用法见下文。
+
 The profiles in OPENLOG / HLG are experimental. ACEScct, OpenLog-12, OpenLog-14, OpenLog-15, Parametric CineLog and USER .FLOG now work on top of the camera's own F-LOG. For the best quality, use the camera's own F-Log and convert it on a computer.
 
 - **How they work:** they need the camera's own F-LOG. Until it is on, the row says NO F-LOG and they do nothing. They replace F-Log's curve, and its color matrix where the profile has one of its own. They hold no more dynamic range than F-Log. The only gain is that the clip already has the curve you want. The flat look that these profiles gave with a film simulation in 0.1.0 is gone.
@@ -256,6 +346,8 @@ The profiles in OPENLOG / HLG are experimental. ACEScct, OpenLog-12, OpenLog-14,
 - **Highlights:** The numbers in the names OpenLog-12, -14 and -15 are only names. They do not say how much dynamic range a clip holds.
 
 ### LUTs and curves from the card
+
+中文：LUT 为每边 16 至 65 点、最大 8 MiB 的 `.CUB` 文件。Log 曲线放在 `LOG` 文件夹中。
 
 **Only tested in simulation, not yet tried on a camera.** So far only simulated card files were loaded.
 
@@ -314,6 +406,8 @@ Experimental. **Only tested in simulation, not yet tried on a camera.** Copy `AN
 
 ## Known issues
 
+中文：以下列出已知问题和限制，包括相机设置变化、显示异常、录制中断、存储卡和温度警告。
+
 - **Added films outside C1 to C6** replace the film that the camera has stored. See [Before you try it](#before-you-try-it).
 - **Photos right after choosing a film look:** a photo taken within a moment of choosing a film look, or a custom setting that uses one, can have wrong colours in the JPEG. The RAW is not affected. Found by reading the code, not seen on a camera or in a replay.
 - **OK and BACK:** a choice takes effect while you scroll, not only when you press OK. If you leave a list with BACK, your old choice comes back. This works in our own lists and in DYNAMIC RANGE, D RANGE PRIORITY, SMOOTH SKIN EFFECT, RAW RECORDING, SUBJECT DETECTION, MF ASSIST and MOVIE MODE, when you open them from the menu. In DYNAMIC RANGE, D RANGE PRIORITY, SMOOTH SKIN EFFECT and SUBJECT DETECTION it also works when you open the list with a function button. In the lists of the Q menu it works too. Only BACK does this. OK, LEFT, RIGHT, PLAY and a half-press of the shutter button keep the new choice, and so does closing the menu. In lists with several columns, BACK only takes back the column you are in. If you turn the mode dial while the list is open, or another of our settings changes in the meantime, the new choice stays. If a recipe or LUT file on the card has changed and you scroll past CARD, BACK brings back the choice, but not the old contents of the file. On a camera, BACK worked in DYNAMIC RANGE, D RANGE PRIORITY, SMOOTH SKIN EFFECT, SHUTTER TYPE, SUBJECT DETECTION, MF ASSIST, JPEG QUALITY, LEVEL / STATUS and DRIVE, and with an earlier version in Fn1 SHORTCUT, SURROUND VIEW, SNAP FOCUS and DUAL GAIN. The other lists, the Q menu and the lists on function buttons are not yet tried on a camera.
@@ -368,6 +462,8 @@ See the [changelog](CHANGELOG.md).
 
 ## Tests
 
+中文：运行不需要相机的单元测试。回放测试还需要 Unicorn 和从自己的固件生成的内存镜像。
+
 ```bash
 python3 -m unittest discover -s tests -v
 ```
@@ -378,6 +474,8 @@ With plain Python, 26 of the 169 tests are skipped. They need NumPy, Pillow, raw
 
 ## Licence and credits
 
-GPL-2.0-only. This tree is based on [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) 0.2, commit `eb4f15e216a5b273f7ce2d41145ba94cdf9c2a9c`. The bird, animal and vehicle models were trained on Open Images V7. Important parts are adapted from [fujimod](https://github.com/justjake/fujimod) and [xlxsui/gfx100s-firmware](https://github.com/xlxsui/gfx100s-firmware). [NOTICE.md](NOTICE.md) says exactly which. Thanks also to FujiHack for its early research and documentation.
+中文：本项目采用 GPL-2.0-only 许可证，与富士公司无关。
+
+GPL-2.0-only. This tree is based on [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) 0.2, commit `eb4f15e216a5b273f7ce2d41145ba94cdf9c2a9c`. The bird, animal and vehicle models were trained on Open Images V7. Important parts are adapted from [fujimod](https://github.com/justjake/fujimod) and [xlxsui/gfx100s-firmware](https://github.com/xlxsui/gfx100s-firmware). [NOTICE.md](NOTICE.md) says exactly which. The full-screen 4:3 pipeline follows [YuYue1208/gfx-cinema-firmware](https://github.com/YuYue1208/gfx-cinema-firmware) v9.2.1. Thanks also to FujiHack for its early research and documentation.
 
 This project has no connection with Fujifilm. Film look names belong to Fujifilm, and our looks are only inspired by them.

@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only
  * Live View assists for GFX100S 2.13. See docs/LIVE_ASSIST.md.
  *
- * Four stock calls are used. With every option off, each does the stock call
- * and nothing else.
+ * Four stock calls are used. Full-gate recording also uses the video
+ * commit when the optional assists are off.
  *
  * gfx_pro_assist_clear replaces the BL at 01281408 in the vglib task, where
  * stock clears the whole back buffer before it draws its own widgets. Frames
@@ -33,6 +33,9 @@
 #include "pro_ui_style.h"
 #include "pro_live_zones.h"
 #include "pro_play_preview.h"
+#ifdef PRO_RECDIAG
+#include "pro_recdiag.h"
+#endif
 
 typedef uint32_t u32;
 typedef uint16_t u16;
@@ -174,15 +177,282 @@ static void pip_size(u32 w, const u8 *r, u32 *pw, u32 *ph, u32 *gap) {
     *gap = w * PRO_PIP_GAP >> 10;
 }
 
+#ifdef PRO_MONITOR_PROBE
+/* Diagnostic build only. Observe the nine stock words, never the pixels.
+ * The display interrupt is the only writer. A panel or pool transition
+ * starts a new comparison, so an LCD/EVF switch isn't counted as jitter. */
+static struct { volatile u32 seq, key, changed, v[9]; } monitor;
+
+static u32 monitor_key(void) {
+    if (RD8(0x02fecd64u) != 6u || RD32(0x0175a938u) != 2880u ||
+        RD32(0x027354b0u) != 20u || RD8(0x02a449f8u) == 4u || !live()) return 0;
+    u32 state = RD8(0x02d6a7b4u);
+    if (state != 2 && state != 3) return 0;
+    return (SH(0x44) & 0x0fff0fffu) | (state << 12);
+}
+
+static void monitor_sample(u32 key) {
+    u32 seq = monitor.seq, changed = monitor.changed;
+    __atomic_store_n(&monitor.seq, seq + 1, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    for (u32 i = 0; i < 9; ++i) {
+        u32 v = SH(0x150 + i*4), diff = monitor.v[i] ^ v;
+        if (diff) changed |= 1u << i;
+        if (i == 1 && (diff & 255u)) changed |= 512u;
+        monitor.v[i] = v;
+    }
+    monitor.changed = monitor.key == key ? changed : 0;
+    monitor.key = key;
+    __atomic_store_n(&monitor.seq, seq + 2, __ATOMIC_RELEASE);
+}
+#elif defined(PRO_GATE_ROWS)
+#define PRO_GATE_FIT
+static int full_gate_clip(void) {
+    /* REC start has already checked the menu. Use the open pool and the
+     * loaded FULL descriptors here. The clip pointer alone can outlive
+     * recording (task 32 owner 2 -> 4 while draining, then standby). */
+    return RD32(0x02f3bdecu) == 0x02f3bdf0u && RD8(0x02a449f8u) == 2u &&
+           RD8(0x02d6a7b4u) == 3u && RD8(0x02fecd64u) == 6u &&
+           RD32(0x0175a938u) == 2880u &&
+#ifdef PRO_MONITOR_43
+           RD32(0x0175a930u) == 2880u && RD32(0x027354b0u) == 16u;
+#else
+           RD32(0x027354b0u) == 20u;
+#endif
+}
+
+#ifdef PRO_MONITOR_43
+#define LV_BASE 0x032bd278u
+#ifdef PRO_EVF_PROBE
+/* Diagnostic only. The display interrupt publishes the original buffer;
+ * the UI task reads a few pixels from it. */
+static volatile struct {
+    u32 seq, start, mode, hi, lo, src, tick;
+    u32 baseline;
+} evf_probe;
+#endif
+/* The smaller mode uses the same capture pipeline with its 22 output pictures. */
+static int monitor_gate_clip(void) {
+    if (full_gate_clip()) return 1;
+    return RD32(0x02f3bdecu) == 0x02f3bdf0u && RD8(0x02a449f8u) == 2u &&
+           RD8(0x02d6a7b4u) == 3u && RD8(0x02fecd64u) == 6u &&
+           RD32(0x0175a638u) == 2880u && RD32(0x0175a938u) == 2160u &&
+           RD32(0x027354b0u) == 22u &&
+           RD32(0x0175a630u) == 2880u && RD32(0x0175a930u) == 2160u;
+}
+#define MONITOR_CLIP monitor_gate_clip
+#else
+#define MONITOR_CLIP full_gate_clip
+#endif
+
+#ifdef PRO_MONITOR_43
+
+static int monitor_aspect(void) {
+    u32 aspect = RD32(LV_BASE + 0xec);
+    return aspect == 0x00100009u || aspect == 0x00040003u;
+}
+
+static int monitor_route(void) {
+    u32 state = RD8(LV_BASE + 0x1c);
+    return (state == 13 || state == 14 || state == 16) &&
+           RD8(LV_BASE + 0x155) == 1 && RD8(LV_BASE + 0x15f) == 0 &&
+           monitor_aspect();
+}
+
+/* 02513250 completes an LCD/EVF switch only when the queued frame has
+ * the stock width. Accept the narrower frame of the target display here,
+ * before stock normalizes 768 to 720. Queued frames can outlive recording,
+ * so recognize their exact geometry even while the clip is draining. */
+static __attribute__((used, noinline)) u32 monitor_switch_width(u32 entry, u32 expected) {
+    u32 width = RD32(entry);
+    if (width == expected) return width;
+    if (RD8(LV_BASE + 0x155) != 1 || RD8(LV_BASE + 0x15f) != 0 ||
+        !monitor_aspect() || RD32(entry - 4) != 1280) return width;
+    u32 height = RD32(entry + 4), device = RD32(LV_BASE + 0x110);
+    if (device <= 1 && expected == 1024 && width == 768 && height == 576) return expected;
+    if (device == 2 && expected == 1280 && width == 960 && height == 720) return expected;
+    return width;
+}
+
+__attribute__((naked)) void pro_monitor_switch(void) {
+    __asm__ volatile(
+        "push {r0-r3, ip, lr}\n"
+        "add r0, r3, r2\n"
+        "bl monitor_switch_width\n"
+        "str r0, [sp, #12]\n"
+        "pop {r0-r3, ip, lr}\n"
+        "ldr pc, 1f\n"
+        "1: .word 0x025132a0\n");
+}
+
+static __attribute__((used, noinline)) void monitor_evf_chroma(void);
+
+/* The queued EVF preview is complete here, and the panel descriptor is
+ * programmed only after 02512E04 returns. Correct chroma before that. */
+__attribute__((naked)) void pro_monitor_submit(void) {
+    __asm__ volatile(
+        "push {r0-r3, ip, lr}\n"
+        "bl monitor_evf_chroma\n"
+        "pop {r0-r3, ip, lr}\n"
+        "ldr pc, 1f\n"
+        "1: .word 0x02512e04\n");
+}
+
+/* V5 footage: a stable 12-14 column wrap at the left. Skip 16 YYCbCr
+ * pixels on this commit only. Shrink the declared source by the same
+ * amount: no reads from padding, the next line or a previous buffer.
+ * Keep the same magnification on both axes relative to the untrimmed fit. */
+static u32 monitor_trim(volatile u32 *l, u32 panel, u32 pos, u32 size, u32 step, u32 fit) {
+    u32 pw = panel & 4095, ph = panel >> 16, h = ph*3/4;
+    u32 src = SH(0x15c), sw = src & 4095, lo = SH(0x154);
+    u32 narrow = sw == pw*3/4;
+    u32 full = sw == pw && (src >> 16 & 4095) == ph;
+    if (full) h = ph;
+    u32 window = size & 0x0fff0fffu, origin = pos & 0x1fff1fffu;
+    u32 sampling = step & 0x7fff7fffu;
+    int legacy = !full && window == (h << 16 | pw) && origin == (ph/8 << 16) &&
+                 sampling == (narrow ? 0x10000c00u : 0x10001000u);
+    int native = 0;
+    if (full && (sampling & 0x7fffu) == 4096u) {
+        u32 dy = (step >> 16) & 0x7fffu;
+        if (window == panel && origin == 0)
+            native = dy == 4096u;
+        else if (window == ((ph*3/4) << 16 | pw) && origin == (ph/8 << 16))
+            native = dy == 4096u || dy == 5461u || dy == 5462u;
+    }
+    if ((!narrow && sw != pw) || (src >> 16 & 4095) != h || (!legacy && !native) ||
+        (SH(0x158) & 4095) != 320 || (SH(0x16c) | SH(0x170)) & 0x1fff1fffu ||
+        !lo || (lo & 31) || lo > 0xffffffffu - h*2560u || !monitor_route()) return fit;
+    u32 device = RD32(LV_BASE + 0x110);
+    if (pw == 1024 ? device > 1 : device != 2) return fit;
+    u32 cut = narrow || full ? 12 : 9;   /* 16 columns at 4:3 or 16:9 */
+#ifdef PRO_EVF_PROBE
+    if (pw == 1280 && device == 2) {
+        /* Passive: keep the normal trim and publish the buffer. */
+        u32 now = RD32(0x0005c104u), seq = evf_probe.seq;
+        __atomic_store_n(&evf_probe.seq, seq + 1, __ATOMIC_RELAXED);
+        __atomic_thread_fence(__ATOMIC_RELEASE);
+        if (!evf_probe.baseline) {
+            evf_probe.start = now;
+            evf_probe.baseline = 1;
+        }
+        evf_probe.mode = 1;
+        evf_probe.hi = SH(0x150);
+        evf_probe.lo = lo;
+        evf_probe.src = src;
+        evf_probe.tick = now;
+        __atomic_store_n(&evf_probe.seq, seq + 2, __ATOMIC_RELEASE);
+    }
+#endif
+    u32 w = sw - 16, rows = h - cut;
+    l[0x168/4] = lo + (cut/2)*2560u + 32u;
+    l[0x170/4] = (src & 0xf000f000u) | rows << 16 | w;
+    return ((rows << 12) / ph << 16) | ((w << 12) / pw);
+}
+#endif
+
+/* Fit the actual scan, including the trial's 3/4-size picture when
+ * present. Never carry an address, pitch or window across commits. */
+static u32 gate_panel(u32 size, u32 step, u32 *scaled) {
+    const u32 rear = 768u << 16 | 1024u, eye = 960u << 16 | 1280u;
+    u32 panel = SH(0x44) & 0x0fff0fffu;
+    /* An OSD canvas need not cover the panel. Only resolve non-native
+     * canvases when their width agrees with a single powered display. */
+    if (panel != rear && panel != eye) {
+        u32 lcd = RD8(0x018a4186u), evf = RD8(0x018a4188u);
+        if (lcd == 1 && !evf && (panel == (576u << 16 | 1024u) ||
+                                 panel == (864u << 16 | 1024u))) panel = rear;
+        else if (evf == 1 && !lcd && panel == (720u << 16 | 1280u)) panel = eye;
+        else return 0;
+    }
+    const u32 pw = panel & 0xfffu, ph = panel >> 16;
+    const u32 w = size & 0xfffu, h = size >> 16 & 0xfffu;
+    const u32 dx = step & 0x7fffu, dy = step >> 16 & 0x7fffu;
+    /* Allow REC margins, including 960x540 at x=32. Exclude small and
+     * split views. Stock copies two address-high bits at 01268EE8;
+     * fitting the destination does not require CPU access to that bank. */
+    if (w < pw*4/5 || w > pw || h < w/2 || h > ph ||
+        !dx || !dy || dx > 8192u || dy > 8192u || !SH(0x154)) return 0;
+    const u32 src = SH(0x15c), pitch = SH(0x158) & 0xfffu;
+    const u32 sw = src & 0xfffu, sh = src >> 16 & 0xfffu;
+    /* YYCbCr: four pixels per 8-byte pitch unit. Width is not pitch.
+     * Truncate Q12 ratios towards the inside of the current source. */
+    u32 cols = w * dx >> 12, rows = h * dy >> 12;
+#ifdef PRO_MONITOR_43
+    /* The stock 16:9 layout can describe only part of a full-height 4:3
+     * preview. The whole generated frame belongs on the panel. */
+    if (sw == pw && sh == ph && pitch == 320u &&
+        monitor_route() && (pw == 1024u ? RD32(LV_BASE + 0x110) <= 1u :
+                                         RD32(LV_BASE + 0x110) == 2u)) {
+        cols = sw;
+        rows = sh;
+    }
+#endif
+    if (cols > sw) cols = sw;
+    if (cols > pitch * 4u) cols = pitch * 4u;
+    if (rows > sh) rows = sh;
+    if (cols < 640 || rows < 360 || cols > 2048 || rows > 1536) return 0;
+    *scaled = ((rows << 12) / ph << 16) | ((cols << 12) / pw);
+    return panel;
+}
+#endif
+
 void gfx_pro_assist_video(u32 reg, u32 value) {
     *(volatile u32 *)reg = value;
+#ifdef PRO_EVF_PROBE
+    if (reg == 0xfffa9184u && evf_probe.baseline) {
+        if (!monitor_gate_clip()) evf_probe.mode = evf_probe.baseline = 0;
+        else if (RD32(LV_BASE + 0x110) != 2u) evf_probe.mode = 0;
+    }
+#endif
+#ifdef PRO_MONITOR_PROBE
+    if (reg == 0xfffa9184u) {
+        u32 key = monitor_key();
+        if (key) { monitor_sample(key); return; }
+        monitor.key = 0;
+    }
+#endif
     if (Q.mode && SH(0x154) != R.pic) { R.pic = SH(0x154); R.tick_pic = RD32(0x0005c104u); }
     u32 plane = g_pro_assist.plane, zone = g_pro_assist.zone;
     if (gfx_pro_play_preview_show()) return;
     if (R.shown && !zone) { R.shown = 0; R.tick_off = RD32(0x0005c104u); }
-    if (!(plane | zone) || !live()) return;
+    u32 gate = 0;
+#ifdef PRO_GATE_FIT
+    gate = reg == 0xfffa9184u && MONITOR_CLIP();
+#endif
+    if (!(plane | zone | gate) || !live()) return;
     volatile u32 *const L = (volatile u32 *)0xfffa9000u;
     u32 pos = SH(0x160), size = SH(0x164), step = SH(0x168);
+#ifdef PRO_GATE_FIT
+    if (gate) {
+#ifdef PRO_MONITOR_43
+        /* Cinema leaves a native full-panel frame to the stock controller.
+         * Do not move its address or rescale it on each commit. */
+        u32 native_src = SH(0x15c) & 0x0fff0fffu;
+        if ((native_src == (768u << 16 | 1024u) || native_src == (960u << 16 | 1280u)) &&
+            (size & 0x0fff0fffu) == native_src && !(pos & 0x1fff1fffu) &&
+            (step & 0x7fff7fffu) == 0x10001000u && monitor_aspect()) {
+            if (!(plane | zone)) return;
+            gate = 0;
+        }
+    }
+    if (gate) {
+#endif
+        u32 scaled, panel = gate_panel(size, step, &scaled);
+        if (panel) {
+#ifdef PRO_MONITOR_43
+            /* Both 4:3 sizes submit the complete Mode 4 image. */
+#endif
+            /* Match stock's field inserts at 01268E14 and 01269094:
+             * 13-bit origin, 12-bit extent and 15-bit Q12 per axis. */
+            L[0x174 / 4] = pos & 0xe000e000u;
+            L[0x178 / 4] = (size & 0xf000f000u) | panel;
+            L[0x17c / 4] = (step & 0x80008000u) | scaled;
+            pos = 0; size = panel; step = scaled;
+        }
+        if (!(plane | zone)) return;
+    }
+#endif
     u32 w = size & 0xfff, h = size >> 16 & 0xfff, x = pos & 0xfff, y = pos >> 16 & 0xfff;
     u32 dx = step & 0xffff, dy = step >> 16;
     if (w < 320 || h < 240 || w > 1920 || h > 1200 || !dx || !dy || dx > 0x2000 || dy > 0x2000)
@@ -240,6 +510,124 @@ static int video_ok(void) {
            V.w >= 320 && V.w <= 2048 && V.h >= 240 && V.h <= 1536 &&
            V.pitch >= V.w * 2 && V.pitch <= 0x2000u;
 }
+
+static void drop(u32 a, u32 end);
+
+#ifdef PRO_MONITOR_43
+/* Recording EVF preview stores Cb and Cr exchanged after the first rows.
+ * Row 0 is not a reliable reference: the camera diagnostic read it as a
+ * near-neutral strip, while the visible top edge kept the earlier colour.
+ * Find a leading row whose chroma is the exchange of the body, then swap
+ * from the first row that matches the body. A second pass sees matching
+ * chroma and leaves the buffer alone. */
+static int monitor_evf_match(u32 va, u32 pa) {
+    u32 d = RD32(0x00120000u + (va >> 20) * 4u);
+    if ((d & 3u) != 2u || !(d & 0x8c00u)) return 0;
+    if (d & 0x40000u)
+        return !(d & 0x00f001e0u) && (d >> 24) == (pa >> 24);
+    return (d >> 20) == (pa >> 20);
+}
+
+static int monitor_evf_span(u32 va, u32 pa, u32 last) {
+    u32 off = 0;
+    if (va > 0xf0000000u - last) return 0;
+    for (;;) {
+        if (!monitor_evf_match(va + off, pa + off)) return 0;
+        if (off == last) return 1;
+        off = ((((pa + off) >> 20) + 1u) << 20) - pa;
+        if (off > last) off = last;
+    }
+}
+
+static u32 monitor_evf_find(u32 pa, u32 last) {
+    for (u32 n = 0; n < 0xf00u; ++n) {
+        u32 va = n ? (n << 20 | (pa & 0xfffffu)) : pa;
+        if (n && (RD32(0x00120000u + n * 4u) >> 24) != (pa >> 24)) continue;
+        if (monitor_evf_span(va, pa, last)) return va;
+    }
+    return 0;
+}
+
+static u32 monitor_evf_chroma_at(u32 va, u32 stride, u32 row, u32 width) {
+    u32 cb = 0, cr = 0;
+    for (u32 c = 0; c < 4u; ++c) {
+        u32 x = ((c + 1u) * width / 5u) & ~1u;
+        u32 a = va + row * stride + x * 2u;
+        drop(a, a + 4u);
+        u32 p = RD32(a);
+        cb += p >> 16 & 255u;
+        cr += p >> 24;
+    }
+    return (cb >> 2) | (cr >> 2) << 8;
+}
+
+static u32 monitor_evf_gap(u32 a, u32 b) {
+    return (u32)iabs((int)(a & 255u) - (int)(b & 255u)) +
+           (u32)iabs((int)(a >> 8) - (int)(b >> 8));
+}
+
+static u32 monitor_evf_swap_sample(u32 p) {
+    return (p >> 8) | (p & 255u) << 8;
+}
+
+static __attribute__((used, noinline)) void monitor_evf_chroma(void) {
+    /* Mode 4 submits the sensor/ISP output directly. Do not scan or
+     * write the queued frame, even while the recorder is draining. */
+    if (RD32(0x0175a930u) == 2880u || RD32(0x0175a930u) == 2160u) return;
+    if (!live() || !monitor_gate_clip() || !monitor_route() ||
+        RD32(LV_BASE + 0x110) != 2u || RD32(0x0005b624u) != 0x00120000u) return;
+    u32 index = RD16(LV_BASE + 0x2c7a);
+    if (index > 7u) return;
+    u32 ring = LV_BASE + index * 48u;
+    u32 lo = RD32(ring + 0x1a18), hi = RD32(ring + 0x1a1c);
+    u32 pitch = RD32(ring + 0x1a24), width = RD32(ring + 0x1a28), height = RD32(ring + 0x1a2c);
+    u32 stride = pitch == 1280u ? 2560u : pitch;
+    if (hi || !((height == 960u && width == 1280u) ||
+                (height == 720u && (width == 960u || width == 1280u))) ||
+        stride != 2560u || width * 2u > stride) return;
+    u32 last = (height - 1u) * stride + stride - 1u;
+    u32 bank = lo >> 24;
+    if ((lo & 31u) || lo < 0x0466c000u || lo > ~last ||
+        (bank >= 0x80u && bank < 0x86u) || bank >= 0xdbu) return;
+    u32 va = monitor_evf_find(lo, last);
+    if (va) {
+        u32 body = monitor_evf_chroma_at(va, stride, height / 2u, width);
+        u32 restored = monitor_evf_swap_sample(body);
+        u32 ref = 0, found = 0;
+        for (u32 row = 0; row < 32u; ++row) {
+            u32 sample = monitor_evf_chroma_at(va, stride, row, width);
+            if (monitor_evf_gap(sample, body) >= 40u &&
+                monitor_evf_gap(sample, restored) + 16u < monitor_evf_gap(sample, body)) {
+                ref = sample;
+                found = 1;
+                break;
+            }
+        }
+        if (found) {
+            u32 boundary = height;
+            for (u32 row = 0; row < height; ++row) {
+                u32 sample = monitor_evf_chroma_at(va, stride, row, width);
+                if (monitor_evf_gap(sample, ref) + 16u < monitor_evf_gap(sample, body))
+                    continue;
+                if (monitor_evf_gap(sample, body) + 16u < monitor_evf_gap(sample, ref)) {
+                    boundary = row;
+                    break;
+                }
+            }
+            for (u32 row = boundary; row < height; ++row) {
+                u32 line = va + row * stride;
+                drop(line, line + width * 2u);
+                for (u32 x = 0; x < width; x += 2u) {
+                    u32 a = line + x * 2u;
+                    u32 p = RD32(a);
+                    *(volatile u32 *)a = (p & 0xffffu) | (p >> 24) << 16 | (p >> 16 & 255u) << 24;
+                }
+                drop(line, line + width * 2u);
+            }
+        }
+    }
+}
+#endif
 
 /* The picture is written by hardware. Drop any copy the CPU still holds. */
 static void drop(u32 a, u32 end) {
@@ -370,6 +758,32 @@ static const u16 k_font[11] = {
 };
 static int digit(int x, int y, u32 n) {       /* 12 by 20, and 15 by 25 in the viewfinder */
     int k = S(4);
+#ifdef PRO_EVF_PROBE
+    /* Merge matching runs in adjacent rows so two diagnostic rows fit. */
+    u32 used = 0;
+    for (u32 r = 0; r < 5; r++)
+        for (u32 c = 0; c < 3; c++) {
+            u32 b = k_font[n] >> (3*r) & 7u;
+            if (!(b >> c & 1u) || (used >> (3*r+c) & 1u)) continue;
+            u32 e = c;
+            while (e < 2 && (b >> (e+1) & 1u) && !(used >> (3*r+e+1) & 1u)) e++;
+            u32 mask = ((1u << (e-c+1)) - 1u) << c;
+            u32 end = r + 1;
+            while (end < 5) {
+                u32 next = k_font[n] >> (3*end) & 7u;
+                u32 taken = used >> (3*end) & 7u;
+                if ((next & mask) != mask || (taken & mask)) break;
+                /* Extend only over an identical run. */
+                if (c && (next >> (c-1) & 1u) && !(taken >> (c-1) & 1u)) break;
+                if (e < 2 && (next >> (e+1) & 1u) && !(taken >> (e+1) & 1u)) break;
+                end++;
+            }
+            for (u32 j = r; j < end; ++j) used |= mask << (3*j);
+            box(WHITE, x + (int)c*k, y + (int)r*k, (int)(e-c+1)*k, (int)(end-r)*k);
+            c = e;
+        }
+    return x + 4*k;
+#endif
     for (u32 r = 0; r < 5; r++)
         for (u32 c = 0, b = k_font[n] >> 3 * r & 7; c < 3; c++)
             if (b >> c & 1) {
@@ -654,8 +1068,442 @@ static __attribute__((noinline)) void recolour(void) {
     g_pro_assist.zone = (u8)Q.mode;             /* last: the display interrupt goes by it */
 }
 
-static void compose(int W, int H) {
+#if defined(PRO_MONITOR_PROBE) || defined(PRO_MONITOR_43)
+static void monitor_row(int y, u32 prefix, const u32 *field) {
+    digit(S(184), y, prefix);
+    for (u32 i = 0; i < 7; ++i) {
+        u32 n = field[i] > 9999 ? 9999 : field[i];
+        int x = S(224 + 88*i);
+        for (u32 div = 1000; div; div /= 10) x = digit(x, y, n / div % 10);
+    }
+}
+#endif
+
+#ifdef PRO_MONITOR_PROBE
+/* Only on stock UI redraws. Prefix 4 identifies the build; 2/3 is the
+ * standby/record state. The two rows fit within the normal box budget. */
+static void monitor_draw(int w, int h, u32 key) {
+    u32 seq = __atomic_load_n(&monitor.seq, __ATOMIC_ACQUIRE);
+    if ((seq & 1u) || monitor.key != key) return;
+    u32 pitch = monitor.v[2], src = monitor.v[3], pos = monitor.v[4], dst = monitor.v[5];
+    u32 step = monitor.v[6], a = monitor.v[7], b = monitor.v[8];
+    const u32 field[] = {
+        pitch & 4095, src & 4095, src >> 16 & 4095, pos & 8191, pos >> 16 & 8191,
+        dst & 4095, dst >> 16 & 4095,
+        step & 32767, step >> 16 & 32767, a & 8191, a >> 16 & 8191,
+        b & 8191, b >> 16 & 8191, monitor.changed
+    };
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    if (monitor.seq != seq) return;
+    D.w = w; D.h = h; D.col = -1; D.left = PRO_ASSIST_MAX_BOXES;
+    box(DARK, S(172), S(144), S(680), S(68));
+    monitor_row(S(152), 4, field);
+    monitor_row(S(184), key >> 12 & 15, field+7);
+    VG_SETFV(VG_CLEAR_COLOR, 4, (const float *)0x018a4680u);
+}
+#endif
+
+#ifdef PRO_EVF_PROBE
+/* Read-only pixel diagnostic. Stock mapper modes 0 and 1 leave permanent
+ * mappings; mode 2 uses temporary windows. Find any existing mapping before
+ * asking stock for a temporary one. */
+static struct {
+    u32 valid, disabled, tick, start, errors, method, map_result, boundary;
+    u32 samples[2][8];
+} evf_pixels;
+
+static __attribute__((noinline)) int evf_match(u32 va, u32 pa) {
+    u32 d = RD32(0x00120000u + (va >> 20) * 4u);
+    if ((d & 3u) != 2u || !(d & 0x8c00u)) return 0;
+    if (d & 0x40000u)       /* 16 MiB supersection, physical bank 0 */
+        return !(d & 0x00f001e0u) && (d >> 24) == (pa >> 24);
+    return (d >> 20) == (pa >> 20);
+}
+
+static u32 evf_find(u32 pa) {
+    u32 last = 360u * 2560u + 2559u;
+    for (u32 n = 0; n < 0xf00u; ++n) {
+        u32 va;
+        if (!n) va = pa;
+        else {
+            if ((RD32(0x00120000u + n * 4u) >> 24) != (pa >> 24)) continue;
+            va = n << 20 | (pa & 0xfffffu);
+        }
+        if (va > 0xf0000000u - last) {
+            if (!n) continue;
+            break;
+        }
+        if (!evf_match(va, pa)) continue;
+        u32 off = 0;
+        for (;;) {
+            if (!evf_match(va + off, pa + off)) break;
+            if (off == last) return va;
+            off = ((((pa + off) >> 20) + 1u) << 20) - pa;
+            if (off > last) off = last;
+        }
+    }
+    return 0;
+}
+
+static __attribute__((noinline)) u32 evf_average(u32 a) {
+    u32 y = 0, cb = 0, cr = 0;
+    drop(a, a + 32u);
+    for (u32 i = 0; i < 8; ++i) {
+        u32 p = RD32(a + i * 4u);
+        y += ((p & 255u) + (p >> 8 & 255u)) >> 1;
+        cb += p >> 16 & 255u;
+        cr += p >> 24;
+    }
+    return (y >> 3) | (cb >> 3) << 16 | (cr >> 3) << 24;
+}
+
+static u32 evf_distance(u32 a, u32 b) {
+    return (u32)(iabs((int)(a >> 16 & 255u) - (int)(b >> 16 & 255u)) +
+                 iabs((int)(a >> 24) - (int)(b >> 24)));
+}
+
+static void evf_sample(u32 va, u32 sw) {
+    for (u32 r = 0; r < 2; ++r)
+        for (u32 c = 0; c < 8; ++c) {
+            u32 x = ((c * sw / 8u + sw / 16u) & ~15u);
+            evf_pixels.samples[r][c] = evf_average(va + (r ? 360u * 2560u : 0u) + x * 2u);
+        }
+    /* Find where the chroma of the first rows changes to that of row 64.
+     * 999 means that the sampled columns do not show a clear transition. */
+    u32 boundary = 999u, lower_row[8];
+    for (u32 c = 0; c < 8; ++c) {
+        u32 x = ((c * sw / 8u + sw / 16u) & ~15u);
+        lower_row[c] = evf_average(va + 64u * 2560u + x * 2u);
+    }
+    for (u32 row = 1; row <= 64u; ++row) {
+        u32 different = 0, changed = 0;
+        for (u32 c = 0; c < 8; ++c) {
+            u32 top = evf_pixels.samples[0][c];
+            u32 x = ((c * sw / 8u + sw / 16u) & ~15u);
+            u32 lower = lower_row[c];
+            if (evf_distance(top, lower) < 40u) continue;
+            ++different;
+            u32 a = va + row * 2560u + x * 2u;
+            drop(a, a + 4u);
+            u32 p = RD32(a);
+            if (evf_distance(p, lower) < evf_distance(p, top)) ++changed;
+        }
+        if (different < 2u) break;
+        if (changed * 2u > different) { boundary = row; break; }
+    }
+    evf_pixels.boundary = boundary;
+}
+
+static void evf_capture(u32 lo, u32 src) {
+    u32 err = 0, va = 0, handle = 0, method = 0, mapped = 0;
+    evf_pixels.map_result = 0;
+    if (RD32(0x0005b624u) != 0x00120000u) err = 64u;
+    else {
+        va = evf_find(lo);
+        if (va) method = 1u;
+        else if (lo >= 0x86000000u && RD8(0x034e1768u) == 2u && !evf_pixels.disabled) {
+            u32 base = lo & 0xff000000u;
+            u32 size = ((lo - base) + 361u * 2560u + 0x00ffffffu) & 0xff000000u;
+            u32 result = ((u32 (*)(u32, unsigned long long, u32, u32, u32 *, u32 *))0x02312f18u)(
+                19u, (unsigned long long)base, size, 0u, &mapped, &handle);
+            evf_pixels.map_result = result;
+            if (result) err = 128u;
+            else {
+                method = 2u;
+                u32 last = 360u * 2560u + 2559u;
+                if (mapped >= 0x86000000u && !(mapped & 0x00ffffffu) &&
+                    mapped <= 0xdb000000u - size) {
+                    u32 candidate = mapped + (lo - base);
+                    u32 off = 0;
+                    for (;;) {
+                        if (!evf_match(candidate + off, lo + off)) break;
+                        if (off == last) { va = candidate; break; }
+                        off = (((lo + off) >> 20) + 1u << 20) - lo;
+                        if (off > last) off = last;
+                    }
+                }
+                if (!va) err = 32u;
+            }
+        } else err = 16u;
+    }
+    if (va && live() && monitor_gate_clip() && RD32(LV_BASE + 0x110) == 2u)
+        evf_sample(va, src & 4095u);
+    else if (!err) err = 2u;
+    if (method == 2u) {
+        if (((u32 (*)(u32, u32 *))0x02313520u)(handle, &mapped)) {
+            evf_pixels.disabled = 1u;
+            err |= 256u;
+        }
+    }
+    evf_pixels.errors = err;
+    evf_pixels.method = method;
+}
+
+static u32 evf_clamp(int v) { return v < 0 ? 0u : v > 255 ? 255u : (u32)v; }
+
+static u32 evf_rgb(u32 p) {
+    int y = (int)(p & 255u), cb = (int)(p >> 16 & 255u) - 128, cr = (int)(p >> 24) - 128;
+    return evf_clamp(y + ((179 * cr + 64) >> 7)) << 16 |
+           evf_clamp(y + ((-44 * cb - 91 * cr + 64) >> 7)) << 8 |
+           evf_clamp(y + ((227 * cb + 64) >> 7));
+}
+
+/* Draw below the middle so the top edge of the video remains visible. */
+static int evf_probe_draw(int W, int H) {
+    if (W != 1280 || RD32(LV_BASE + 0x110) != 2u || !monitor_gate_clip() || !live()) return 0;
     ProAssistState *g = &g_pro_assist;
+    u32 seq, mode, hi, lo, src, tick, start;
+    int consistent = 0;
+    for (u32 attempt = 0; attempt < 4u; ++attempt) {
+        seq = __atomic_load_n(&evf_probe.seq, __ATOMIC_ACQUIRE);
+        mode = evf_probe.mode; hi = evf_probe.hi; lo = evf_probe.lo;
+        src = evf_probe.src; tick = evf_probe.tick; start = evf_probe.start;
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        consistent = !(seq & 1u) && evf_probe.seq == seq;
+        if (consistent) break;
+    }
+    u32 now = RD32(0x0005c104u);
+    u32 errors = 0;
+    if (!consistent || !mode) errors |= 1u;
+    if (!monitor_route()) errors |= 2u;
+    if (now - tick > 30u) errors |= 4u;
+    if (hi) errors |= 8u;
+    u32 sw = src & 4095u;
+    if ((sw != 960u && sw != 1280u) || (src >> 16 & 4095u) != 720u || (lo & 31u) ||
+        !((lo >= 0x0466c000u && lo <= 0x80000000u - 720u * 2560u) ||
+          (lo >= 0x86000000u && lo <= 0xdb000000u - 720u * 2560u))) errors |= 512u;
+    if (!errors) {
+        if (!evf_pixels.valid || evf_pixels.start != start || now - evf_pixels.tick >= 50u) {
+            evf_capture(lo, src);
+            evf_pixels.valid = 1u;
+            evf_pixels.start = start;
+            evf_pixels.tick = now;
+        }
+        errors |= evf_pixels.errors;
+    }
+    int readable = !errors;
+
+    Q.on = 1; Q.want = Q.mode = Q.drawn = 0;
+    Q.period = 250u;
+    Q.root = RD32(0x018a4544u);
+    g->plane = g->zone = V.primed = 0;
+    D.w = W; D.h = H; D.col = -1; D.left = PRO_ASSIST_MAX_BOXES;
+
+    u32 pitch = SH(0x158);
+    u32 flags = (pitch >> 16 & 1u) | (pitch >> 20 & 1u) << 1;
+    const u32 first[7] = {
+        15u, sw, errors, RD8(0x034e1768u), evf_pixels.method,
+        RD8(0x0343ef5cu + 0x54), flags
+    };
+    /* Chroma near the left and right: columns 1 and 6. */
+    u32 top = readable ? evf_pixels.samples[0][6] : 0u;
+    u32 left = readable ? evf_pixels.samples[1][1] : 0u;
+    u32 right = readable ? evf_pixels.samples[1][6] : 0u;
+    const u32 second[7] = {
+        top >> 16 & 255u, top >> 24,
+        left >> 16 & 255u, left >> 24,
+        right >> 16 & 255u, right >> 24,
+        readable ? evf_pixels.boundary : evf_pixels.map_result
+    };
+    box(DARK, S(100), S(400), S(824), S(292));
+    monitor_row(S(408), 1u, first);
+    monitor_row(S(440), 2u, second);
+    if (readable) {
+        for (u32 r = 0; r < 3; ++r) {
+            int y = 480 + (int)r * 52;
+            digit(S(112), S(y + 6), r + 1u);
+            for (u32 c = 0; c < 8; ++c) {
+                u32 p = evf_pixels.samples[r ? 1 : 0][c];
+                if (r == 2u) p = (p & 0xffffu) | (p >> 24) << 16 | (p >> 16 & 255u) << 24;
+                paint(evf_rgb(p), S(144 + (int)c * 96), S(y), S(96), S(44));
+            }
+        }
+    }
+    static const u32 reference[8] = {
+        0xffff00u, 0x0000ffu, 0xff0000u, 0x00ff00u,
+        0x00ffffu, 0xff00ffu, 0xffffffu, 0x808080u
+    };
+    for (u32 c = 0; c < 8; ++c)
+        paint(reference[c], S(144 + (int)c * 96), S(644), S(96), S(36));
+    VG_SETFV(VG_CLEAR_COLOR, 4, (const float *)0x018a4680u);
+    return 1;
+}
+#endif
+
+#ifdef PRO_MONITOR_43
+#if defined(__arm__)
+#define MONITOR_SLOT __attribute__((noinline))
+#define MONITOR_SLOT_DATA __attribute__((section(".bss.pro_shared_room")))
+#else
+#define MONITOR_SLOT
+#define MONITOR_SLOT_DATA
+#endif
+
+enum { MW_COLS = 64, MW_ROWS = 12 };
+static struct {
+    u8 y[MW_ROWS][MW_COLS];
+    u32 tick, valid, delta;
+} monitor_wave MONITOR_SLOT_DATA;
+
+/* Cinema OSD also reads identity-mapped small pages. */
+static MONITOR_SLOT u32 monitor_identity(u32 a) {
+    u32 d = RD32(0x00120000u + (a >> 20) * 4u);
+    if ((d & 3u) == 2u) return monitor_evf_match(a, a) ? a : 0;
+    if ((d & 3u) != 1u) return 0;
+    u32 table = d & ~0x3ffu;
+    if (!table || table >= 0x80000000u) return 0;
+    u32 e = RD32(table + ((a >> 12) & 255u) * 4u);
+    if (!(e & 0x30u)) return 0;
+    if ((e & 3u) >= 2u && (e & 0xfff00000u) == (a & 0xfff00000u)) return a;
+    if ((e & 3u) == 1u && (e & 0xffff0000u) == (a & 0xffff0000u)) return a;
+    return 0;
+}
+
+static int monitor_standby_43(void) {
+    u32 row = RD8(0x0089e101u), rate = (u32)RD8(0x01c97eb8u + 0x6eu) - 1u;
+    u32 owner = RD8(0x02a449f8u);
+    return owner != 2u && owner != 4u && RD8(0x01c97eb8u) == 44u &&
+           RD8(0x01c97eb8u + 0x6cu) == 8u && RD8(0x01c97eb8u + 0x70u) == 2u &&
+           ((row == 0x20u && rate <= 1u) || (row == 0x21u && rate <= 3u));
+}
+
+static MONITOR_SLOT void monitor_wave_sample(void) {
+    u32 now = RD32(0x0005c104u);
+    if (monitor_wave.valid && now - monitor_wave.tick < 13u) return;
+    monitor_wave.tick = now;
+    monitor_wave.valid = 0;
+    u32 hi = SH(0x150), lo = SH(0x154), pitch = SH(0x158) & 4095u, src = SH(0x15c);
+    u32 w = src & 4095u, h = src >> 16 & 4095u, stride = pitch * 8u;
+    if (hi || RD32(0x0005b624u) != 0x00120000u || (lo & 3u) ||
+        w < 320u || w > 2048u || h < 240u || h > 1536u ||
+        stride < w * 2u || stride > 0x2000u) return;
+    u32 last = (h - 1u) * stride + w * 2u - 1u;
+    u32 bank = lo >> 24;
+    if (lo < 0x0466c000u || lo > ~last || (bank >= 0x80u && bank < 0x86u) || bank >= 0xdbu)
+        return;
+    u32 delta = monitor_wave.delta;
+    int alias = monitor_evf_span(lo + delta, lo, last);
+    if (!alias && delta) {
+        delta = 0;
+        alias = monitor_evf_span(lo, lo, last);
+    }
+    if (!alias) {
+        /* Prefer the identity mapping, including 4 KiB pages. */
+        u32 a = lo + (h / 2u) * stride;
+        if (!monitor_identity(a)) {
+            u32 va = monitor_evf_find(lo, last);
+            if (!va) return;
+            delta = va - lo;
+            alias = 1;
+        }
+    }
+    if (alias) monitor_wave.delta = delta;
+    for (u32 r = 0; r < MW_ROWS; ++r) {
+        u32 row = lo + (h * (2u * r + 1u) / (2u * MW_ROWS)) * stride;
+        for (u32 c = 0; c < MW_COLS; ++c) {
+            u32 x = (16u + (w - 32u) * (2u * c + 1u) / (2u * MW_COLS)) & ~1u;
+            u32 a = row + x * 2u;
+            a = alias ? a + delta : monitor_identity(a);
+            if (!a) return;
+            drop(a, a + 4u);
+            u32 p = RD32(a);
+            monitor_wave.y[r][c] = (u8)(((p & 255u) + (p >> 8 & 255u)) >> 1);
+        }
+    }
+    monitor_wave.valid = 1;
+}
+
+static MONITOR_SLOT void monitor_cinema_draw(int recording) {
+    monitor_wave_sample();
+    int x = D.w - S(324), y = D.h - S(228), w = S(256), h = S(128);
+    paint(0x8898a8u, x, y, w, h);
+    paint(0x0a0e14u, x + 1, y + 1, w - 2, h - 2);
+    for (int i = 1; i < 4; ++i)
+        paint(0x303844u, x + 4, y + h * i / 4, w - 8, 1);
+    if (monitor_wave.valid) {
+        /* Spread the rectangle budget over the whole width. */
+        for (u32 r = 0; r < MW_ROWS && D.left > 8; ++r) {
+            for (u32 c = 0; c < MW_COLS && D.left > 8; ++c) {
+                u32 v = monitor_wave.y[r][c];
+                u32 bin = v >> 2;
+                int duplicate = 0;
+                for (u32 k = 0; k < r; ++k)
+                    if ((u32)(monitor_wave.y[k][c] >> 2) == bin) { duplicate = 1; break; }
+                if (duplicate) continue;
+                u32 color = v >= 242u ? 0xff2830u : v >= 216u ? 0xffb820u : 0x44ff88u;
+                int px = x + S(4) + (int)c * (w - S(8)) / MW_COLS;
+                int py = y + h - S(5) - (int)v * (h - S(10)) / 255;
+                int pw = (int)(c + 1u) * (w - S(8)) / MW_COLS - (int)c * (w - S(8)) / MW_COLS;
+                paint(color, px, py, pw > 0 ? pw : 1, S(2));
+            }
+        }
+    }
+    if (recording) {
+        paint(0xff1424u, 0, 0, D.w, 12);
+        paint(0xff1424u, 0, D.h - 12, D.w, 12);
+        paint(0xff1424u, 0, 12, 12, D.h - 24);
+        paint(0xff1424u, D.w - 12, 12, 12, D.h - 24);
+    }
+    VG_SETFV(VG_CLEAR_COLOR, 4, (const float *)0x018a4680u);
+}
+#endif
+
+static void compose_base(int W, int H) {
+    ProAssistState *g = &g_pro_assist;
+#ifdef PRO_EVF_PROBE
+    if (evf_probe_draw(W, H)) return;
+#endif
+#ifdef PRO_RECDIAG
+    /* Remains visible while saving and afterwards, until the next recording.
+     * The saving screen may have turned the video layer off. */
+    if (g_pro_recdiag.active && RD8(0x01cbfc98u) == 3u && !RD8(0x01cbfc9bu) && !RD8(0x01b08a24u)) {
+        volatile ProRecDiag *d = &g_pro_recdiag;
+        u32 owner = RD8(0x02a449f8u), longest = d->write_max;
+        if (d->pending) {
+            u32 t = RD32(0x0005c104u) - d->write_start;
+            if (t > longest) longest = t;
+        }
+        const u32 first[] = {d->first, d->frames, d->peak >> 20, d->queue, d->drops, d->writes, d->pending};
+        const u32 second[] = {d->remaining, d->write_error, longest / 10u, owner,
+                              RD8(0x02d6a7b4u), d->last, d->stage};
+        Q.on = Q.want = Q.mode = Q.drawn = 0;
+        g->plane = g->zone = V.primed = 0;
+        Q.root = RD32(0x018a4544u);
+        if (owner == 2u || owner == 4u || d->pending) {
+            Q.period = 500u;
+            Q.on = 1;
+        }
+        D.w = W; D.h = H; D.col = -1; D.left = PRO_ASSIST_MAX_BOXES;
+        box(DARK, S(172), S(144), S(680), S(68));
+        monitor_row(S(152), 7, first);
+        monitor_row(S(184), 8, second);
+        VG_SETFV(VG_CLEAR_COLOR, 4, (const float *)0x018a4680u);
+        return;
+    }
+#endif
+#ifdef PRO_MONITOR_43
+    if (monitor_gate_clip() && live()) {
+        /* Recording border and luma waveform, identical on LCD and EVF. */
+        Q.on = Q.want = Q.mode = Q.drawn = 0;
+        g->plane = g->zone = V.primed = 0;
+        Q.root = RD32(0x018a4544u);
+        Q.period = 133u;
+        Q.on = Q.drawn = 1;
+        D.w = W; D.h = H; D.col = -1; D.left = PRO_ASSIST_MAX_BOXES;
+        monitor_cinema_draw(1);
+        g->boxes = (u16)(PRO_ASSIST_MAX_BOXES - D.left);
+        return;
+    }
+#endif
+#ifdef PRO_MONITOR_PROBE
+    u32 probe = monitor_key();
+    if (probe) {
+        Q.on = Q.want = Q.mode = Q.drawn = 0;
+        g->plane = g->zone = V.primed = 0;
+        monitor_draw(W, H, probe);
+        return;
+    }
+#endif
     u32 sur = gfx_pro_native_menus_get_val(PRO_MENU_SURROUND_VIEW);
     u32 sco = gfx_pro_native_menus_get_val(PRO_MENU_CINEMA_SCOPES);
     u32 pip = gfx_pro_native_menus_get_val(PRO_MENU_DIRECTORS_PIP);
@@ -686,6 +1534,13 @@ static void compose(int W, int H) {
     if (!Q.on) { V.primed = 0; g->yaw_q4 = 0; return; }
     if (!live() || SH(0x44) != ((u32)H << 16 | (u32)W)) { V.primed = 0; g->zone = 0; return; }
     u32 size = SH(0x164), pos = SH(0x160), now = RD32(0x0005c104u);
+#ifdef PRO_GATE_FIT
+    if (MONITOR_CLIP()) {
+        u32 step;
+        u32 panel = gate_panel(size, SH(0x168), &step);
+        if (panel) { size = panel; pos = 0; }
+    }
+#endif
     P.w = size & 0xfff; P.h = size >> 16 & 0xfff; P.x = pos & 0xfff; P.y = pos >> 16 & 0xfff;
     if (P.w < 320 || P.h < 240 || P.x + P.w > W || P.y + P.h > H) { g->zone = 0; return; }
     if (des) {
@@ -734,6 +1589,25 @@ static void compose(int W, int H) {
     if (mf) draw_focus(foc, now);
     g->boxes = (u16)(PRO_ASSIST_MAX_BOXES - D.left);
     if (D.col >= 0) VG_SETFV(VG_CLEAR_COLOR, 4, (const float *)0x018a4680u);   /* stock colour */
+}
+
+static void compose(int W, int H) {
+    compose_base(W, H);
+#if defined(PRO_MONITOR_43) && !defined(PRO_EVF_PROBE) && !defined(PRO_MONITOR_PROBE)
+#ifdef PRO_RECDIAG
+    if (g_pro_recdiag.active) return;
+#endif
+    if (!monitor_gate_clip() && live() && monitor_standby_43() && !gfx_pro_play_preview_show()) {
+        /* D belongs to this frame only if the other assists drew something. */
+        int remaining = Q.drawn && D.w == W && D.h == H ? D.left : PRO_ASSIST_MAX_BOXES;
+        D.w = W; D.h = H; D.col = -1; D.left = remaining;
+        Q.root = RD32(0x018a4544u);
+        if (!Q.on || !Q.period || Q.period > 133u) Q.period = 133u;
+        Q.on = Q.drawn = 1;
+        monitor_cinema_draw(0);
+        g_pro_assist.boxes = (u16)(PRO_ASSIST_MAX_BOXES - D.left);
+    }
+#endif
 }
 
 void gfx_pro_assist_clear(int x, int y, int w, int h) {

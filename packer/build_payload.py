@@ -236,7 +236,7 @@ def _room_script(base: int, objects: Sequence[str], probes: Sequence[str] = ()) 
 
 
 def _linker_script(slot_base: int, cap: int = SLOT_CAP_BYTES,
-                   room: tuple[int, Sequence[str], Sequence[str]] | None = None, last: str = "") -> str:
+                        room: tuple[int, Sequence[str], Sequence[str]] | None = None, last: str = "") -> str:
     # An unused room leaves the script, and so every output byte, as before.
     room_phdrs = "\n  room   PT_LOAD FLAGS(7);\n  roomsh PT_LOAD FLAGS(6);" if room else ""
     room_secs = _room_script(*room) if room else ""
@@ -452,7 +452,8 @@ def build_dual_slot_payload(
     elf_a = _link("slot_a", SLOT_A_BASE)
     elf_b = _link("slot_b", SLOT_B_BASE, room=ROOM_B_BASE)
     # Host-only input for the menu builder. It is never packed or loaded.
-    elf_menu = _link("menu_source", SLOT_A_BASE, menu_source_syms, 2 * SLOT_CAP_BYTES)
+    # Place it beyond both slots so its extra menu symbols have room.
+    elf_menu = _link("menu_source", SLOT_B_BASE + SLOT_CAP_BYTES, menu_source_syms, 2 * SLOT_CAP_BYTES)
     audited_a = audit_elf_vfpv4_d16(tc, elf_a)
     audited_b = audit_elf_vfpv4_d16(tc, elf_b)
 

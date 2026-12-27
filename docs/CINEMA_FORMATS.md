@@ -2,8 +2,34 @@
 
 > **Full HD at 75p is not in 0.2,** because on a camera the 75p mode stopped Live View from restarting. What this page says about 75p is about the code and earlier tests.
 
+4K 16:9 at 50p and 59.94p is experimental. Stock stops at 29.97p.
+Earlier 59.94p builds produced a corrupted lower half, a BUSY warning, or a
+freeze with the indicator on. The tester reported 59.94p working on the
+build immediately before the full-gate buffer changes.
+The 3840 x 2160 output uses a fast sensor readout (1488 lines at 50p,
+1262 or 1244 at 59.94p), not a full-height sensor readout.
+
+The 4:3 and fast UHD tables share 16 words in requests 91–98. Both now
+switch under the movie pool lock. For size 8 with stored rate 5 or 6,
+stock 2.13 selects pool 3 or 4, not the 4:3 pool 6. Loading fast UHD only
+for pool 6 made the REC guard reject the request with warning 37 before
+the recorder started. The REC guard still checks the active set
+against the UI and running settings. RAW lookups no longer rewrite tables.
+The height hook restores its caller's return address. For 59.94p the ready
+bits are at `0x035179B8 + 0x5F4`; delivery holds the source slot once
+before the callback and skips the second increment in the stock tail.
+
+Run `python tests/replay_uhd_hfr.py STOCK_RAM.bin BUILD_DIR` with Unicorn
+2.1.4 and a full build. The replay runs the original pool selectors
+(`0x0232C3D0`, `0x0232C4B8`) and standby transition with the packed A/B
+hooks, including the guard, mode changes and synthetic frame handoff.
+For full gate it checks the RAW publisher, both ends of the active RAW
+and output slots, queue classes, encoder page tables and the chunk copy
+guard at capacity and one byte over. It does not simulate sensor timing,
+DMA, encoding, or card writes. A camera retest is still needed.
+
 2880 x 2160 records at 23.98, 24, 25 and 29.97p, 3840 x 2880 at 23.98 and
-24p. `pro_gate_table.c` writes 246 stock table and code words while no movie
+24p. `pro_gate_table.c` switches table and code words while no movie
 pool is open: the values for the selected row when standby opens, 2.13 values
 when the pools close. When only the row changes, it asks the stock rule at
 `0x02280D54` for one standby restart. Recording is refused with the stock movie
@@ -41,14 +67,34 @@ small picture from the file and refuses PLAY. `tests/replay_play_clip.py` checks
 
 3840 x 2880 needs about 47.4 MB of encoder references, more than the stock 41.9 MB. We map 57.8 MB.
 The encoder borrows the rest of that pool, `0x4CA85000` to `0x4D9A3000`.
-Stock `0x0232F110` would then publish a picture queue of 5 places, because the pool has 16 pictures
-and the stock reservation is 11. A full queue of 5 drops pictures, and a reused slot can repeat a
-picture from about 5 frames earlier. At record start the 3840 x 2880 path publishes the stock depth
-of 11. 2880 x 2160 keeps 22 pictures and the stock depth.
+The previous full-gate table listed ten RAW slots but repeated the first
+four physical addresses as slots 6–9. The 23.98p test clip had uniform
+timestamps but two abrupt reversals resembling frames six pictures earlier.
+That is consistent with reuse, not proof of its cause.
+
+> Current `--monitor-43` builds (revision 8): 3840 x 2880 uses 16 output
+> pictures of `0x1EE0000` bytes and 2940 lines. Fifteen precede the encoder
+> reference extension, and the sixteenth is in the first chunk's tail.
+> Both 4:3 sizes share the capture pipeline. See
+> [Live View assists](LIVE_ASSIST.md#current-43-monitoring-build).
+> Regenerate these tables with `python tools/make_cinema_words.py FWUP0026.DAT`.
+> The following buffer description applies to builds without `--monitor-43`,
+> except that both builds use the same RAW addresses and chunk sizes.
+
+Only in 3840 x 2880, each of the eight one-second buffers keeps `0x61C0000`
+bytes, enough for 720 Mb/s plus 1/8 and `0x93240` header bytes. The first
+four tails hold output pictures 16–19; the other four hold independent RAW
+slots 6–9. The RAW publisher uses the same capacity as the directory, minus
+its computed offset. The encoder maps the output addresses individually;
+the reference extension stays immediately after the 16 local pictures.
+Stock `0x0232F110` now budgets all 20 pictures, leaving 9 for class 1
+after reserving 11, without an override. 2880 x 2160 keeps its previous
+RAW mapping, 22 output pictures and stock depth. Regenerate with
+`python tools/make_movie_words.py FWUP0026.DAT payload/src`.
 
 1920 x 1080 at 75p is not in 0.2: on a camera the 75p mode stopped Live View from restarting, and the menu no longer reacted.
 Its code stays in the source as the build groups `fhd75` and `rate_75p`, which no ready-made set contains. Without them the row
-is not in the menu and its 23 of the 246 words are never written. It uses the stock 59.94p sensor mode with a shorter frame. No
+is not in the menu and its 23 words are never written. It uses the stock 59.94p sensor mode with a shorter frame. No
 stock movie sensor mode is faster, so 720 at 120p stays unavailable.
 
 MJPEG (a choice in FILE FORMAT) is 1920 x 1080 up to 29.97p. It needs the
@@ -57,6 +103,12 @@ The fix has only been replayed. The camera cannot play these clips. In Full HD, 
 second at those rates does not fit the stock 71.4 MB buffer.
 
 Recorded on a camera:
+
+* 3840 x 2880 with `--monitor-43`: the tester reported that 4K 4:3 works
+  with build 24. Build 25 extends this pipeline to 2880 x 2160; that
+  extension has only been replayed.
+
+Earlier builds:
 
 * 2880 x 2160 at 23.98, 24, 25 and 29.97p, with the size set over USB. At 23.98 and 29.97p also chosen
   in the menu. With build 0.2-m7, the build before the movie-rate fix, a clip at 29.97p could not be stopped.

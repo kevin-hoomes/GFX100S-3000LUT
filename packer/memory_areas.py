@@ -26,6 +26,7 @@ REGISTERED: dict[int, str] = {
     0xC2000000: "a place of stock's HDR picture, compared, never used as an address",
 }
 NOT_AN_ADDRESS: dict[int, str] = {
+    0x0FFF0000: "EVF diagnostic: mask of the source height field",
     0x05000000: "80 MB, the largest JPEG block",
     0x08860000: "bit set of sensor modes",
     0x0F000000: "HDR HEIF: size and offset inside the borrowed picture buffer",

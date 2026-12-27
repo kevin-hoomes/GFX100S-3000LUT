@@ -22,6 +22,7 @@ if sys.version_info < (3, 10):
     sys.exit("This needs Python 3.10 or newer. You have %d.%d." % sys.version_info[:2])
 
 import argparse
+import dataclasses
 import hashlib
 import json
 from pathlib import Path
@@ -90,11 +91,20 @@ def _encode_hooks(
     test_twin: bool = False,
     mem_watch: bool = False,
     clarity_probe: bool = False,
+    monitor_43: bool = False,
+    record_probe: bool = False,
 ) -> List[PatchWord]:
     edits: List[PatchWord] = []
     enabled_set = set(enabled_features)
 
     hooks = list(feat.HOOK_SPECS)
+    if monitor_43:
+        hooks.extend((feat.MONITOR_43_HOOK, feat.MONITOR_SWITCH_HOOK, *feat.MONITOR_SUBMIT_HOOKS,
+                      *feat.MONITOR_CINEMA_HOOKS, *feat.MONITOR_MODE4_HOOKS))
+    if record_probe:
+        hooks = [dataclasses.replace(h, target="pro_recdiag_check") if h.target == "pro_movie_raw_space" else h
+                 for h in hooks]
+        hooks.extend(feat.RECDIAG_HOOKS)
     if usb_diagnostics:
         hooks.append(feat.USB_EVENT_HOOK)
     if feature_tests:
@@ -186,6 +196,12 @@ def _build_image(args: argparse.Namespace) -> int:
         raise ValueError("--start-marks is for --test-twin only and excludes --boot-trace")
     if args.af_observe and not args.feature_tests:
         raise ValueError("AF observation requires --feature-tests")
+    if (args.monitor_probe or args.monitor_43) and not {"gate_rows", "open_gate_full"} <= set(enabled):
+        raise ValueError("Monitor tests need the full open-gate movie mode")
+    if args.record_probe and (not args.monitor_43 or not {"cinema", "movie_raw", "movie_buffers"} <= set(enabled)):
+        raise ValueError("--record-probe needs --monitor-43, cinema, movie_raw and movie_buffers")
+    if args.evf_probe and not args.monitor_43:
+        raise ValueError("--evf-probe needs --monitor-43")
     if args.usb_diagnostics and not {"menus", "comms_diag"} <= set(enabled):
         raise ValueError("USB diagnostics require menus and comms_diag (full profile)")
     if args.feature_tests and not {"menus","stills","cinema","audio_tc","hwlut",
@@ -233,6 +249,9 @@ def _build_image(args: argparse.Namespace) -> int:
         for group in enabled:
             for name, flag in feat.GROUP_DEFINES.get(group, {}).items():
                 defines[name] = (flag, *defines.get(name, ()))
+        if args.monitor_probe:
+            name = "pro_live_assist.c"
+            defines[name] = (*defines[name], "-DPRO_MONITOR_PROBE=1")
         defines["pro_shutter_release.c"] = shutter_index_flags(stock_ram, build_dir)
         defines["pro_ui_font_icons.c"] = (*defines.get("pro_ui_font_icons.c", ()),
                                           *font_width_flags(inverted_dat, build_dir))
@@ -240,6 +259,29 @@ def _build_image(args: argparse.Namespace) -> int:
         zclob = feat.ZCLOB_SYM_ORDER
         shared = feat.SHARED_STATE_SYMS
         exports = feat.EXPORTED_SYMS
+        if args.monitor_43:
+            monitor_syms = tuple(dict.fromkeys((feat.MONITOR_43_HOOK.target, feat.MONITOR_SWITCH_HOOK.target,
+                                  "pro_monitor_submit", "pro_cinema_call",
+                                  *(h.target for h in feat.MONITOR_MODE4_HOOKS))))
+            aapcs += monitor_syms
+            exports += monitor_syms
+            os_sources += ("pro_cinema_display.c",)
+            defines["pro_cinema_display.c"] = ("-DPRO_MONITOR_43=1", "-DPRO_GATE_ROWS=1",
+                                               "-Oz", "-mno-unaligned-access")
+            for name in ("pro_gate_table.c", "pro_movie_encoder.c", "pro_uhd_hfr.c"):
+                defines[name] = (*defines.get(name, ()), "-DPRO_MONITOR_43=1")
+            name = "pro_live_assist.c"
+            defines[name] = (*defines[name], "-DPRO_MONITOR_43=1", "-Oz", "-mno-unaligned-access")
+            if args.evf_probe:
+                defines[name] = (*defines[name], "-DPRO_EVF_PROBE=1")
+        if args.record_probe:
+            probes = tuple(dict.fromkeys(("pro_recdiag_check", *(h.target for h in feat.RECDIAG_HOOKS))))
+            os_sources += ("pro_recdiag.c",)
+            aapcs += probes
+            exports += (*probes, "g_pro_recdiag")
+            defines["pro_recdiag.c"] = ("-DPRO_RECDIAG=1", "-Oz", "-mno-unaligned-access")
+            for name in ("pro_live_assist.c", "pro_movie_limit.c", "pro_gate_table.c", "pro_movie_card.c"):
+                defines[name] = (*defines.get(name, ()), "-DPRO_RECDIAG=1")
         shutter_trace = args.feature_tests and "sleep_rail" in enabled
         if shutter_trace:
             probes = tuple(h.target for h in feat.SHUTTER_TIMING_HOOKS)
@@ -325,7 +367,9 @@ def _build_image(args: argparse.Namespace) -> int:
             src_dir=src_dir,
             extra_defines=defines,
             toolchain_dir=toolchain_dir,
-            room_sources=tuple(n for n in feat.ROOM_SOURCES if "people" not in enabled or n != "pro_subject.c"),
+            room_sources=tuple(n for n in feat.ROOM_SOURCES
+                           if ("people" not in enabled or n != "pro_subject.c")
+                           and not ((args.evf_probe or args.monitor_43) and n == "pro_picture.c")),
             probe_sources=("pro_af_observe.c",
                            *(() if args.usb_diagnostics else ("pro_usb_diag.c",))) if args.test_twin else (),
             last_section=".pro_clarity_probe*" if args.clarity_probe else "",
@@ -372,6 +416,8 @@ def _build_image(args: argparse.Namespace) -> int:
             test_twin=args.test_twin,
             mem_watch=args.mem_watch,
             clarity_probe=args.clarity_probe,
+            monitor_43=args.monitor_43,
+            record_probe=args.record_probe,
         )
         rows = check_menu_wiring(enabled, {e.name for e in edits}, usb_diagnostics=args.usb_diagnostics)
         if rows:
@@ -446,6 +492,11 @@ def _build_image(args: argparse.Namespace) -> int:
             "sd_cube": args.sd_cube,
             "user_flog": bool(args.flog),
             "debug_gate": bool(args.debug_gate),
+            **({"monitor_probe": True} if args.monitor_probe else {}),
+            **({"monitor_43": True, "monitor_revision": 8} if args.monitor_43 else {}),
+            **({"evf_probe": True} if args.evf_probe else {}),
+            **({"record_probe": {"address": [hex(s["g_pro_recdiag"]) for s in (payload.syms_a, payload.syms_b)]}}
+               if args.record_probe else {}),
             **({"feature_tests": True} if args.feature_tests else {}),
             **({"af_observe": True} if args.af_observe or args.test_twin else {}),
             **({"test_twin": True} if args.test_twin else {}),
@@ -591,6 +642,15 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Test twin only: note the time of our loader steps in RAM.")
     p.add_argument("--boot-trace", action="store_true",
                    help="Mark HYB2 boot stages with the rear green LED for video timing.")
+    monitor = p.add_mutually_exclusive_group()
+    monitor.add_argument("--monitor-probe", action="store_true",
+                         help="3840x2880 diagnostic: keep stock video geometry and show LCD/EVF fields on screen.")
+    monitor.add_argument("--monitor-43", action="store_true",
+                         help="Full-screen 4:3 capture and LCD/EVF monitoring for 3840x2880 and 2880x2160.")
+    p.add_argument("--record-probe", action="store_true",
+                   help="With --monitor-43: show why a 3840x2880 recording stopped, also while saving.")
+    p.add_argument("--evf-probe", action="store_true",
+                   help="With --monitor-43: cycle EVF trimming modes and show colours read from the preview buffer.")
     p.add_argument("--debug-gate", action="store_true",
                    help="Developer only. Opens the camera's USB memory read and write commands (0x0129d25c).")
     p.add_argument("--test-twin", action="store_true",

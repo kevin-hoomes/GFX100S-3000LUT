@@ -15,6 +15,9 @@
  * packer/movie_guard.py checks both limits and the pool layout in every build. */
 #include <stdint.h>
 #include "pro_movie_limit.h"
+#ifdef PRO_RECDIAG
+#include "pro_recdiag.h"
+#endif
 
 #define R8(a)  (*(const volatile uint8_t *)(uintptr_t)(a))
 #define R32(a) (*(const volatile uint32_t *)(uintptr_t)(a))
@@ -50,6 +53,9 @@ uint32_t pro_movie_rate_fits(uint32_t bps) {
 
 /* As stock ends a clip when it has no free buffer left. */
 void pro_movie_end_clip(void) {
+#ifdef PRO_RECDIAG
+    if (!g_pro_recdiag.first) pro_recdiag_note(RECDIAG_CUSTOM);
+#endif
     uint32_t clip = R32(0x02f3bdecu);   /* stock's open clip, the block it sets the flag in */
     if (clip && clip != ~0u) ((void (*)(void))(uintptr_t)0x0232ff00u)();
 }
@@ -60,7 +66,15 @@ void pro_movie_end_clip(void) {
  * going on with a frame missing. */
 uint32_t pro_movie_chunk_bound(uint32_t rec, uint32_t *list, uint32_t length, uint32_t *dropped) {
     uint32_t c = R32(rec+0x7678), at = list[1]-R32(c+0x90), size = R32(c+0xa0);
-    if (at <= size && length <= size-at) return length;
+    if (at <= size && length <= size-at) {
+#ifdef PRO_RECDIAG
+        pro_recdiag_frame(at+length, length != 0u);
+#endif
+        return length;
+    }
+#ifdef PRO_RECDIAG
+    pro_recdiag_note(RECDIAG_COPY);
+#endif
     list[0] = 0u; ++*dropped;
     pro_movie_end_clip();
     return 0u;
