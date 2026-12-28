@@ -30,7 +30,7 @@ DMA, encoding, or card writes. A camera retest is still needed.
 
 ## Experimental 4:3 at 40p
 
-With the same `--gate-43-60` build, 3840 x 2880 also offers 40p on the stock 50p item. While that size is selected the item is labelled 40P. Request 208 keeps the 3882 x 1456 readout. The sensor frame grows from 1504 lines to 2256 lines, which is 39.99 fps at 72 MHz and 798 clocks. The recorder picture count, the MVE rate and the three 4:3 movie rows that stock uses for 50p are rewritten to 40 only while this mode is loaded. Pool 6, 16 pictures and the 59.94p handoff stay in use. 2880 x 2160 and 3200 x 2400 do not offer 40p or 50p. UHD 50p is unchanged. Timecode still advances as it does for 50p. `tests/replay_uhd_hfr.py` checks the retimed words, pool 6, the recorder count and restoration. A camera recording is still required.
+With the same `--gate-43-60` build, 3840 x 2880 also offers 40p on the stock 50p item. 4K 4:3 supports only Long GOP encoding. While that size is selected the item is labelled 40P. Request 208 keeps the 3882 x 1456 readout. The sensor frame grows from 1504 lines to 2256 lines, which is 39.99 fps at 72 MHz and 798 clocks. The recorder picture count, the MVE rate and the three 4:3 movie rows that stock uses for 50p are rewritten to 40 only while this mode is loaded. Pool 6, 16 pictures and the 59.94p handoff stay in use. 2880 x 2160 and 3200 x 2400 do not offer 40p or 50p. UHD 50p is unchanged. Timecode still advances as it does for 50p. `tests/replay_uhd_hfr.py` checks the retimed words, pool 6, the recorder count and restoration. A camera recording is still required.
 
 ## Experimental 3.2K 4:3
 
@@ -39,7 +39,7 @@ With `--gate-43-60`, MOVIE MODE also lists 3200 x 2400 as 3.2K 4:3, with the sam
 ## Experimental 4:3 at 59.94p
 
 Build with `--profile full --monitor-43 --gate-43-60`. In MOVIE MODE, select
-2.9K 4:3 (2880 x 2160), 3.2K 4:3 (3200 x 2400) or 4K 4:3 (3840 x 2880) and then 59.94p. This mode uses the sensor mode and geometry
+2.9K 4:3 (2880 x 2160), 3.2K 4:3 (3200 x 2400) or 4K 4:3 (3840 x 2880) and then 59.94p. 4K 4:3 supports only Long GOP encoding. This mode uses the sensor mode and geometry
 of stock request 208, which subsamples the full 4:3 sensor area to
 3882 x 1456. ISP row 25 scales that image to the selected recording size.
 3840 x 2880 keeps the FULL pool: 16 pictures of 2940 lines, the encoder
@@ -93,8 +93,10 @@ files. A pause of a second or two avoids it.
 | 2880 x 2160 | `open_gate`, `gate_rows` | 23.98, 24, 25, 29.97p | the one set in MOVIE MODE, 400 Mb/s at most in stock | V60 for 400 Mb/s, V90 for 500 and more | yes |
 | 3840 x 2880 | `open_gate`, `open_gate_full`, `gate_rows` | 23.98, 24p | the same | the same | no |
 
+4K 4:3 supports only Long GOP encoding. Set compression to Long GOP before recording. Do not use ALL-I.
+
 3840 x 2880: on a camera, with the test form of 0.2-m9, it was recorded three times at 23.98p, Long GOP and 100 Mb/s, for 3 to 5 seconds: twice in H.264, once in H.265.
-Longer clips, 24p, ALL-Intra and the added bit rates have not been recorded at this size.
+Longer clips, 24p and the added bit rates have not been recorded at this size.
 
 400 Mb/s is 50 MB/s, 500 is 63 MB/s, 720 is 90 MB/s, without sound. 3840 x 2880 at 24p gives the encoder as many pixels
 a second as stock 4096 x 2160 at 29.97p. 25p would ask for more than stock ever does, and its picture queue would be too short.

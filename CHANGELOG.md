@@ -5,6 +5,7 @@
 ### Exp10: 3.2K 4:3 badge, 29 December 2026
 
 - MOVIE MODE draws 3200 x 2400 with the same film-frame badge, size rail and Q-menu tile as 3840 x 2880 and 2880 x 2160. The badge reads 3.2K 4:3. The hidden 1:1 crop no longer owns that badge.
+- 4K 4:3 supports only Long GOP encoding. The Chinese and English notes say to set compression to Long GOP and not to use ALL-I.
 - The `SD` folder holds this build's `ffinit.bin` and `ffboot.bin`, plus `LT1`, `LT2` and `LT3`. Those BIN files are unofficial, provided with no warranty, and limited to personal non-commercial testing. See [SD/README.md](SD/README.md).
 
 ### Exp9: 4K 4:3 at 40p, 29 December 2026

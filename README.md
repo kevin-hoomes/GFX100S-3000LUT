@@ -9,13 +9,13 @@ GFX100S-3000LUT 是适用于富士 GFX100S、官方固件 2.13 的实验性固�
 ### 主要功能
 
 - **SD 卡 LUT：** `LT1` 到 `LT64` 共 64 个文件夹，每个文件夹最多 64 个 `.CUB` 文件，整张卡最多可存放 4096 个 LUT。相机一次只加载当前选中的 LUT。
-- **4:3 全画幅视频：** 4K（3840×2880）和 2.9K（2880×2160）使用相同的取图范围。LCD（1024×768）和电子取景器 EVF（1280×960）均以 4:3 满屏显示。
+- **4:3 全画幅视频：** 4K（3840×2880）和 2.9K（2880×2160）使用相同的取图范围。LCD（1024×768）和电子取景器 EVF（1280×960）均以 4:3 满屏显示。4K 4:3 只支持 Long GOP 编码。
 - **监视叠加层：** 保留相机原有文字显示；录制时显示红色边框，右下角显示绿色亮度波形。4:3 待机时也显示波形。叠加层不会写入录制文件。
 - **其他功能：** 4K 16:9 的 50p 和 59.94p（实验性）、胶片模拟、Log 配置、高码率录制、RAW 视频，以及照片和自动对焦辅助功能。
 
 | 视频模式 | 分辨率 | 帧率 | 当前测试情况 |
 |---|---|---|---|
-| 4K 4:3 | 3840×2880 | 23.98、24p；实验版另有 40p 和 59.94p | 第 24 版的 23.98/24p 已在实机上确认可用。40p 和 59.94p 尚待实拍确认 |
+| 4K 4:3 | 3840×2880 | 23.98、24p；实验版另有 40p 和 59.94p | 只支持 Long GOP。第 24 版的 23.98/24p 已在实机上确认可用。40p 和 59.94p 尚待实拍确认 |
 | 2.9K 4:3 | 2880×2160 | 23.98、24、25、29.97p；实验版另有 59.94p | 59.94p 尚待实拍确认 |
 | 3.2K 4:3 | 3200×2400 | 23.98、24、25、29.97、59.94p | 实验版新增。菜单图标为 3.2K 4:3。尚待实拍确认 |
 | 4K 16:9 高帧率 | 3840×2160 | 50、59.94p | 实验性功能，使用快速传感器读取 |
@@ -24,7 +24,7 @@ GFX100S-3000LUT 是适用于富士 GFX100S、官方固件 2.13 的实验性固�
 
 在下面的构建命令中追加 `--gate-43-60 --live-crop`。两个开关也可分别使用。请保留旧版两个 BIN 文件，先用空卡测试。
 
-- 视频：选择 `2.9K 4:3 → 59.94p`、`3.2K 4:3 → 59.94p`、`4K 4:3 → 59.94p`，或 `4K 4:3` 后再选原来的 50p 档。4K 4:3 选中时，这一档显示为 40P，按 40 帧记录。这些模式都用请求 208 的 3882×1456 读取，并保留十个独立 RAW 缓冲区。3.2K 是 3200×2400，菜单里显示成和另外两个 4:3 一样的 3.2K 4:3 图标，也提供 23.98 到 29.97p。它的高度超过 2160，所以和 4K 4:3 一样用 16 张输出图；59.94p 时用池 6。2.9K 和 3.2K 都没有 40p。请横摇拍摄持续运动的目标 10 秒，检查是否仍有重复帧。垂直细节低于 29.97p 及以下。
+- 视频：选择 `2.9K 4:3 → 59.94p`、`3.2K 4:3 → 59.94p`、`4K 4:3 → 59.94p`，或 `4K 4:3` 后再选原来的 50p 档。4K 4:3 选中时，这一档显示为 40P，按 40 帧记录。4K 4:3 只支持 Long GOP，录制前请把压缩方式设为 Long GOP，不要用 ALL-I。这些模式都用请求 208 的 3882×1456 读取，并保留十个独立 RAW 缓冲区。3.2K 是 3200×2400，菜单里显示成和另外两个 4:3 一样的 3.2K 4:3 图标，也提供 23.98 到 29.97p。它的高度超过 2160，所以和 4K 4:3 一样用 16 张输出图；59.94p 时用池 6。2.9K 和 3.2K 都没有 40p。请横摇拍摄持续运动的目标 10 秒，检查是否仍有重复帧。垂直细节低于 29.97p 及以下。
 - 照片：使用 P/S/A/M、**L 4:3**，关闭 35mm 格式及数码变焦，建议先选 FINE + RAW。在按钮/拨盘设置的 `Fn1 SHORTCUT` 中选 `LIVE CROP`。按 Fn1 依次切换关闭、1.3×、1.6×、2×、3×、4×、8×、关闭。重新指定 Fn1 或重启会清除裁切倍率。
 - JPEG 目标尺寸分别是 8960×6720、7296×5472、5824×4368、3872×2904、2912×2184、1440×1080。3× 和 8× 取最接近且变焦步进为整数的 4:3 尺寸。只裁切 L 档主 JPEG，不裁切 RAF。快速回看可能显示完整画面；请在电脑上核对文件。M/S 不支持裁切，即使取景已放大，成片也不会裁切。切回视频时不使用照片裁切。
 
@@ -32,7 +32,7 @@ GFX100S-3000LUT 是适用于富士 GFX100S、官方固件 2.13 的实验性固�
 
 ### 直接使用 SD 文件夹
 
-仓库 [`SD`](SD/README.md) 文件夹里有当前的 `ffinit.bin`、`ffboot.bin`，以及 `LT1`、`LT2`、`LT3`。把这五项复制到 SD 卡根目录，插入卡槽 1，用充满电的电池开机。两个 BIN 必须一起使用。
+仓库 [`SD`](SD/README.md) 文件夹里有当前的 `ffinit.bin`、`ffboot.bin`，以及 `LT1`、`LT2`、`LT3`。把这五项复制到 SD 卡根目录，插入卡槽 1，用充满电的电池开机。两个 BIN 必须一起使用。4K 4:3 只支持 Long GOP 编码。
 
 这两个 BIN 是非官方实验文件，按现状提供，没有保证，可能损坏文件或使相机停止响应。它们只供个人非商业测试，不得出售或用于收费产品。完整说明见 [SD/README.md](SD/README.md)。
 
@@ -49,11 +49,11 @@ python3 verify.py build/full
 
 3. 备份 SD 卡。将同一次构建生成的 `ffinit.bin` 和 `ffboot.bin` 一起复制到 SD 卡根目录，插入**卡槽 1**，使用**充满电的电池**开机。
 4. 将 LUT 放入 `LT1`、`LT2` 等文件夹。`.CUBE` 文件需改名为 `.CUB`。在 LUT FOLDER 中选择文件夹，在 LUT FILE 中选择文件。开机后 CUSTOM 3D LUT 默认为 STILLS + DISPLAY，并加载 `LT1` 中的第一个 LUT。详见 [LUT 说明](docs/LUTS.md)。
-5. 在视频菜单的 MOVIE MODE 中选择 4K 4:3 或 2.9K 4:3。相机可回放 2880×2160 视频；3840×2880 视频需复制到电脑上播放。
+5. 在视频菜单的 MOVIE MODE 中选择 4K 4:3、3.2K 4:3 或 2.9K 4:3。4K 4:3 只支持 Long GOP 编码，请先把压缩方式设为 Long GOP。相机可回放 2880×2160 视频；3840×2880 视频需复制到电脑上播放。
 
 ### 注意事项和恢复
 
-这是测试版本，请先录制短片并检查文件，不要用于无法重拍的内容。相机可能死机或损坏文件；出现红色温度警告时，请关机并冷却至少 20 分钟。新增菜单中的选项在关机后不会保存，部分选项还会改变相机自身保存的设置，详见 [使用前说明](#before-you-try-it)。
+这是测试版本，请先录制短片并检查文件，不要用于无法重拍的内容。4K 4:3 只支持 Long GOP 编码，不要用 ALL-I。相机可能死机或损坏文件；出现红色温度警告时，请关机并冷却至少 20 分钟。新增菜单中的选项在关机后不会保存，部分选项还会改变相机自身保存的设置，详见 [使用前说明](#before-you-try-it)。
 
 恢复原厂固件：关机（无响应时取出电池），从卡槽 1 的 SD 卡中**同时删除** `ffinit.bin` 和 `ffboot.bin`，取出电池十秒后重新开机。不要只删除其中一个文件。
 
@@ -64,13 +64,13 @@ GFX100S-3000LUT is an experimental firmware patch for the Fujifilm GFX100S runni
 ### Main features
 
 - **SD card LUTs:** 64 folders, `LT1` to `LT64`, each holding up to 64 `.CUB` files, for up to 4096 LUTs on one card. The camera loads only the currently selected LUT.
-- **4:3 open-gate video:** 4K (3840×2880) and 2.9K (2880×2160) capture the same area. Both the LCD (1024×768) and the electronic viewfinder (1280×960) show the 4:3 image full screen.
+- **4:3 open-gate video:** 4K (3840×2880) and 2.9K (2880×2160) capture the same area. Both the LCD (1024×768) and the electronic viewfinder (1280×960) show the 4:3 image full screen. 4K 4:3 supports only Long GOP encoding.
 - **Monitoring overlays:** The camera's text remains visible. Recording shows a red border, and a green luma waveform appears at the lower right. The waveform also appears during 4:3 standby. These overlays are not written to recorded files.
 - **Other features:** Experimental 4K 16:9 at 50p and 59.94p, film simulations, log profiles, high-bitrate recording, RAW video, and photography and autofocus assists.
 
 | Video mode | Resolution | Frame rates | Current test status |
 |---|---|---|---|
-| 4K 4:3 | 3840×2880 | 23.98, 24p; the experimental build also offers 40p and 59.94p | 23.98 and 24p were confirmed on the camera with build 24. 40p and 59.94p still need a camera recording |
+| 4K 4:3 | 3840×2880 | 23.98, 24p; the experimental build also offers 40p and 59.94p | Long GOP only. 23.98 and 24p were confirmed on the camera with build 24. 40p and 59.94p still need a camera recording |
 | 2.9K 4:3 | 2880×2160 | 23.98, 24, 25, 29.97p; the experimental build also offers 59.94p | 59.94p still needs a camera recording |
 | 3.2K 4:3 | 3200×2400 | 23.98, 24, 25, 29.97, 59.94p | Added in the experimental build. The menu badge reads 3.2K 4:3. A camera recording is still required |
 | 4K 16:9 high frame rate | 3840×2160 | 50, 59.94p | Experimental; uses fast sensor readout |
@@ -79,14 +79,14 @@ GFX100S-3000LUT is an experimental firmware patch for the Fujifilm GFX100S runni
 
 Add `--gate-43-60 --live-crop` to the build command below. Either switch can also be used alone. Keep the previous pair of BIN files, and test on an empty card first.
 
-- Video: choose `2.9K 4:3` and 59.94p, `3.2K 4:3` and 59.94p, `4K 4:3` and 59.94p, or `4K 4:3` and the old 50p item. While 4K 4:3 is selected, that item is labelled 40P and records 40 frames. These modes use the 3882×1456 readout of request 208 and keep ten separate RAW buffers. 3.2K is 3200×2400 and uses the same 3.2K 4:3 badge as the other 4:3 sizes. It also offers 23.98 to 29.97p. Its height is above 2160, so it uses 16 output pictures like 4K 4:3, and pool 6 at 59.94p. 2.9K and 3.2K have no 40p. Pan across a moving subject for 10 seconds and check for repeated frames. Vertical detail is lower than at 29.97p and below.
+- Video: choose `2.9K 4:3` and 59.94p, `3.2K 4:3` and 59.94p, `4K 4:3` and 59.94p, or `4K 4:3` and the old 50p item. While 4K 4:3 is selected, that item is labelled 40P and records 40 frames. 4K 4:3 supports only Long GOP. Set compression to Long GOP before recording, and do not use ALL-I. These modes use the 3882×1456 readout of request 208 and keep ten separate RAW buffers. 3.2K is 3200×2400 and uses the same 3.2K 4:3 badge as the other 4:3 sizes. It also offers 23.98 to 29.97p. Its height is above 2160, so it uses 16 output pictures like 4K 4:3, and pool 6 at 59.94p. 2.9K and 3.2K have no 40p. Pan across a moving subject for 10 seconds and check for repeated frames. Vertical detail is lower than at 29.97p and below.
 - Photos: use P/S/A/M and **L 4:3**, turn off 35mm format and digital zoom, and prefer FINE + RAW. In the button settings, set `Fn1 SHORTCUT` to `LIVE CROP`. Fn1 cycles Off, 1.3×, 1.6×, 2×, 3×, 4×, 8×, Off. Assigning Fn1 again, or restarting, clears the crop. The JPEG sizes are 8960×6720, 7296×5472, 5824×4368, 3872×2904, 2912×2184 and 1440×1080. Only the L main JPEG is cropped. RAF is not cropped. M and S are not cropped.
 
 Both features are experimental and still need a camera test. `python tests/replay_live_crop.py STOCK_RAM.bin BUILD_DIR` and `python tests/replay_uhd_hfr.py STOCK_RAM.bin BUILD_DIR` replay the packed ARM code. They do not replace a camera test.
 
 ### Use the SD folder
 
-The [`SD`](SD/README.md) folder holds the current `ffinit.bin`, `ffboot.bin`, `LT1`, `LT2` and `LT3`. Copy those five items to the root of the SD card, put the card in slot 1, and switch on with a full battery. Use both BIN files together.
+The [`SD`](SD/README.md) folder holds the current `ffinit.bin`, `ffboot.bin`, `LT1`, `LT2` and `LT3`. Copy those five items to the root of the SD card, put the card in slot 1, and switch on with a full battery. Use both BIN files together. 4K 4:3 supports only Long GOP encoding.
 
 These BIN files are unofficial experimental files. They are provided as they are, with no warranty, and they can damage files or stop the camera. They are for personal, non-commercial testing only. Do not sell them or use them in a paid product. The full notice is in [SD/README.md](SD/README.md).
 
@@ -103,11 +103,11 @@ python3 verify.py build/full
 
 3. Back up the SD card. Copy `ffinit.bin` and `ffboot.bin` from the same build to the root of the card, insert it into **slot 1**, and switch on with a **full battery**.
 4. Put LUTs in `LT1`, `LT2` and the other folders. Rename `.CUBE` files to `.CUB`. Choose a folder with LUT FOLDER and a file with LUT FILE. CUSTOM 3D LUT starts as STILLS + DISPLAY and loads the first LUT in `LT1`. See [LUT instructions](docs/LUTS.md).
-5. In the movie menu, choose 4K 4:3, 3.2K 4:3 or 2.9K 4:3 under MOVIE MODE. The camera can play 2880×2160 clips; copy 3840×2880 clips to a computer to play them.
+5. In the movie menu, choose 4K 4:3, 3.2K 4:3 or 2.9K 4:3 under MOVIE MODE. 4K 4:3 supports only Long GOP encoding. Set compression to Long GOP first. The camera can play 2880×2160 clips; copy 3840×2880 clips to a computer to play them.
 
 ### Precautions and recovery
 
-This is a test release. Record and check a short clip first, and do not use it for footage you cannot repeat. The camera can freeze or damage files. If the red temperature warning appears, switch the camera off and let it cool for at least 20 minutes. Choices in the added menus are lost when the camera is switched off, and some choices change settings stored by the camera itself. See [Before you try it](#before-you-try-it).
+This is a test release. Record and check a short clip first, and do not use it for footage you cannot repeat. 4K 4:3 supports only Long GOP encoding. Do not use ALL-I. The camera can freeze or damage files. If the red temperature warning appears, switch the camera off and let it cool for at least 20 minutes. Choices in the added menus are lost when the camera is switched off, and some choices change settings stored by the camera itself. See [Before you try it](#before-you-try-it).
 
 To return to the original firmware, switch the camera off (or remove the battery if it does not respond), delete **both** `ffinit.bin` and `ffboot.bin` from the card in slot 1, remove the battery for ten seconds, and switch on again. Never delete only one of the two files.
 
@@ -253,7 +253,7 @@ With Live GND or HDR JPEG on, wait until the camera has finished saving before y
 | 600 and 720 Mb/s in Full HD | MOVIE MODE | Partly, experimental. Upper targets, not proven: two short clips reached about 195 Mb/s. Uses a larger buffer than the camera does. |
 | 4:3 at 2880 x 2160, 23.98, 24, 25 and 29.97p | MOVIE MODE | Partly. Build 25 shares the full-screen 4:3 pipeline with 3840 x 2880 and has passed replay tests; camera test pending. Earlier camera tests: on a camera, an earlier build recorded 2880 x 2160 chosen in the menu, 11 seconds each at 23.98p and 29.97p, with all 264 and 330 frames. With build 0.2-m7, the build before the movie-rate fix, 10 seconds at 23.98p had all 240 frames, but a recording at 29.97p could not be stopped, and the clip was lost. With the fix, in build 0.2-m8, 11 seconds each at 23.98p and 29.97p ended normally, with all 264 and 330 frames. So did 10 seconds at 23.98p and 11 seconds at 29.97p with build 0.2-m9, with all 240 and 330 frames, and three clips of 10 seconds at 24p, with all 240 frames each. 25p was only recorded with the size loaded over USB. Playing these clips in the camera has a row of its own below. See [Known issues](#known-issues). |
 | 4K 16:9 at 50p and 59.94p | MOVIE MODE, frame rate | Experimental. Fast readout, not full-height 4K. 4:3 does not get these rates. The tester reported 59.94p working on an earlier build; build 25 passed replay tests for both rates. |
-| 4:3 at 3840 x 2880, 23.98 and 24p | MOVIE MODE | Camera. The tester confirmed that 4K 4:3 works with build 24 and `--monitor-43`. Earlier camera tests: on a camera, with the test form of 0.2-m9, three short clips were recorded, all at 23.98p, Long GOP and 100 Mb/s: two in H.264, 3 and 4 seconds, and one in H.265, 5 seconds. The two H.264 clips were decoded completely on a computer, all 72 and 96 pictures, with no fault seen in the lower quarter. The H.265 clip has all 120 pictures by its header. The first 67 were decoded, with no fault seen, and the other 53 have not been checked. 24p has only been tested in simulation. The camera can't play these files. |
+| 4:3 at 3840 x 2880, 23.98 and 24p | MOVIE MODE | Camera. 4K 4:3 supports only Long GOP encoding. The tester confirmed that 4K 4:3 works with build 24 and `--monitor-43`. Earlier camera tests: on a camera, with the test form of 0.2-m9, three short clips were recorded, all at 23.98p, Long GOP and 100 Mb/s: two in H.264, 3 and 4 seconds, and one in H.265, 5 seconds. The two H.264 clips were decoded completely on a computer, all 72 and 96 pictures, with no fault seen in the lower quarter. The H.265 clip has all 120 pictures by its header. The first 67 were decoded, with no fault seen, and the other 53 have not been checked. 24p has only been tested in simulation. The camera can't play these files. |
 | MJPEG in Full HD, up to 29.97p | FILE FORMAT, choice MJPEG | Retest, experimental. The new version is only tested in simulation, not yet tried on a camera. The camera can't play these clips. See [Known issues](#known-issues). |
 | RAW 2.3K movies, 2304 x 1296 from the middle of the picture, 23.98 to 29.97p | FILE FORMAT, choice RAW 2.3K | Partly, experimental. On a camera, one clip of 5 seconds at 23.98p was recorded at about 37 MB/s, and all 120 frames are in the file. By the numbers they match a RAW photo of the same scene. Converted frames were looked at as pictures on 23 December 2026: a natural picture, no faults seen at 200 percent. Nobody has tried them in an editing program. 24, 25 and 29.97p, RAW 3K and RAW 4K have only been tested in simulation. See [RAW movies](#raw-movies). |
 | RAW 3K movies, 3072 x 1728 from the middle, 23.98 to 29.97p | FILE FORMAT, choice RAW 3K | Simulation, experimental. See [RAW movies](#raw-movies). |
@@ -465,7 +465,7 @@ Experimental. **Only tested in simulation, not yet tried on a camera.** Copy `AN
   3840 x 2880 was chosen with OK and recorded three times. The menu did not hang.
   If the menu no longer takes a key there, take the battery out.
 - **4:3 movies and heat:** Watch the temperature icon at the 4:3 sizes. They are not tested for long clips: nothing longer than 5 seconds has been recorded at 3840 x 2880, and nothing longer than 11 seconds at 2880 x 2160 chosen in the menu. On 23 December 2026 the camera showed the yellow temperature icon right after the H.265 clip at 3840 x 2880. About half an hour later, after one more 4K clip of 5 seconds and about ten minutes of copying over USB, it showed the red one. The camera had been on for hours by then, driven over USB. We don't know whether our files, the 4:3 sizes or just the hours of Live View caused it. We made no comparison with the original firmware.
-- **4:3 movie sizes:** at 3840 x 2880 only three short clips were recorded on a camera, never with ALL-Intra, with our own bit rates or for longer than 5 seconds. A 4K 16:9 clip of 5 seconds, recorded after these clips, has all its pictures by its header, and Full HD kept its rate. In simulation it was recorded in H.264 only. H.265 could not be simulated at any size, because the simulated camera can't record it, not even with the original firmware. Both sizes use the bit rate set in MOVIE MODE. Record a short clip first, on a V60 card or faster, and check it on a computer. A damaged lower part, an error message or a STORING that doesn't end are possible. In simulation, the camera shows only a small picture of a 3840 x 2880 clip and refuses PLAY. With a 4:3 size, the top line of the screen still says 4K.
+- **4:3 movie sizes:** 4K 4:3 supports only Long GOP encoding. Do not use ALL-I. At 3840 x 2880 the early camera clips were Long GOP, never ALL-I, and none was longer than 5 seconds. A 4K 16:9 clip of 5 seconds, recorded after these clips, has all its pictures by its header, and Full HD kept its rate. In simulation it was recorded in H.264 only. H.265 could not be simulated at any size, because the simulated camera can't record it, not even with the original firmware. Both sizes use the bit rate set in MOVIE MODE. Record a short clip first, on a V60 card or faster, and check it on a computer. A damaged lower part, an error message or a STORING that doesn't end are possible. In simulation, the camera shows only a small picture of a 3840 x 2880 clip and refuses PLAY. With a 4:3 size, the top line of the screen still says 4K.
 - **4:3 and switching off:** after you switch the camera off, the size is back at 4K 16:9. If 3840 x 2880 was set and the rate before it was 25, 29.97, 50 or 59.94p, the movie rate is then 23.98p. Choose another size before you switch off, or set the rate again. This comes from reading the code.
 - **Keys in the size list:** wait about 1.5 seconds between two steps in the list and before you start recording. The camera's own firmware loses faster presses there too.
 - **MJPEG movies:** on a camera, an earlier version never ended the recording, and the battery had to come out. 0.2 has a fix. The new version is only tested in simulation, not yet tried on a camera. Try a short clip first, on a card with nothing on it that you need. The camera can't play these clips. Copy them to a computer.

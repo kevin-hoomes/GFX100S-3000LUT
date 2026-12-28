@@ -17,6 +17,8 @@ SD card root / 卡的根目录
 
 当前版本是 Exp10，对应 GFX100S 官方固件 2.13。`ffinit.bin` 和 `ffboot.bin` 必须来自同一次构建，并且要一起放在卡槽 1 的根目录。不要只复制其中一个。
 
+4K 4:3（3840×2880）只支持 Long GOP 编码。录制前请在视频菜单把压缩方式设为 Long GOP，不要使用 ALL-I。
+
 `LT1`、`LT2`、`LT3` 是测试卡上现有的 LUT 文件夹。相机只读取 `.CUB` 文件。开机后 `CUSTOM 3D LUT` 默认为 STILLS + DISPLAY，并加载 `LT1` 里按名字排序后的第一个文件。
 
 校验：
@@ -47,6 +49,8 @@ SD card root / 卡的根目录
 ## English
 
 The current version is Exp10, for GFX100S official firmware 2.13. `ffinit.bin` and `ffboot.bin` must come from the same build and must both be placed in the root of the card in slot 1. Do not copy only one of them.
+
+4K 4:3 (3840×2880) supports only Long GOP encoding. Set compression to Long GOP in the movie menu before recording, and do not use ALL-I.
 
 `LT1`, `LT2` and `LT3` are the LUT folders from the test card. The camera reads only `.CUB` files. After startup, CUSTOM 3D LUT defaults to STILLS + DISPLAY and loads the first file in `LT1`, sorted by name.
 
