@@ -12,7 +12,7 @@
  *     - 0x00890000..0x00897FFF  (32 KiB): .pro_staging_buf  (host-writable commit/RO-patch staging)
  *     - 0x00898000..0x00898FFF   (4 KiB): .pro_trampolines  (240 AAPCS + 16 atomic A/B zclob @ 0x898920 + g_active_tbl_ptr @ 0x898FF8)
  *     - 0x00899000..0x00899BFF   (3 KiB): .pro_dispatch_ab  (dispatch_A[256] + dispatch_B[256] + zclob[64] + ProAbHeader @ 0x899900)
- *     - 0x00899C00..0x00899DFF  (512 B):  .pro_icon_descs   (ProAbIconDesc[64], fixed VA for ui_icon_tbl_*_desc)
+ *     - 0x00899C00..0x00899E1F  (544 B):  .pro_icon_descs   (ProAbIconDesc[68], fixed VA for ui_icon_tbl_*_desc)
  *     - 0x0089A000..0x0089EFFF  (20 KiB): .pro_shared_state (ABI-versioned persistent live state, NOLOAD in Slot A/B)
  *     - 0x0089F000..0x0089F6FF (1792 B):  .pro_immutable    (f7 gate, sync_icache_cb, ab_commit_cb, patch_ro_word_cb)
  *     - 0x0089F700..0x0089FFFF (2304 B):  Telemetry & Mailboxes ('HIL1', 'PRF1', 'PROT', 'SYNC', 'PGD1', 'CRSH', 'DLOG')
@@ -86,8 +86,8 @@
 #define PRO_AB_HEADER_VA            0x00899900u /*  64 B ProAbHeader  (0x00899900..0x0089993F) */
 #define PRO_AB_DISPATCH_END         0x00899C00u
 
-#define PRO_AB_ICON_DESCS_VA        0x00899C00u /*  64 x 8 B = 512 B  (0x00899C00..0x00899DFF) */
-#define PRO_AB_ICON_DESCS_COUNT     64u
+#define PRO_AB_ICON_DESCS_VA        0x00899C00u /*  68 x 8 B = 544 B  (0x00899C00..0x00899E1F) */
+#define PRO_AB_ICON_DESCS_COUNT     68u
 
 #define PRO_AB_SHARED_STATE_BASE    0x0089A000u /*  20 KiB persistent state (0x0089A000..0x0089EFFF) */
 #define PRO_AB_SHARED_STATE_SIZE    0x00005000u

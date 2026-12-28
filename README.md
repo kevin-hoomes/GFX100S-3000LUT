@@ -4,7 +4,7 @@
 
 ## 中文
 
-GFX100S-3000LUT 是适用于富士 GFX100S、官方固件 2.13 的实验性固件补丁。相机从 SD 卡启动补丁，补丁只在内存中运行，不写入相机内部闪存。当前版本为第 25 版（监视功能修订版 8），基于 [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) 0.2。
+GFX100S-3000LUT 是适用于富士 GFX100S、官方固件 2.13 的实验性固件补丁。相机从 SD 卡启动补丁，补丁只在内存中运行，不写入相机内部闪存。当前版本为 Exp10，基于第 25 版（监视功能修订版 8）和 [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) 0.2。
 
 ### 主要功能
 
@@ -15,9 +15,26 @@ GFX100S-3000LUT 是适用于富士 GFX100S、官方固件 2.13 的实验性固�
 
 | 视频模式 | 分辨率 | 帧率 | 当前测试情况 |
 |---|---|---|---|
-| 4K 4:3 | 3840×2880 | 23.98、24p | 第 24 版已在实机上确认可用；第 25 版沿用相同的取图和缓冲区参数 |
-| 2.9K 4:3 | 2880×2160 | 23.98、24、25、29.97p | 第 25 版改用与 4K 4:3 相同的流程，已通过模拟测试，尚待实机确认 |
+| 4K 4:3 | 3840×2880 | 23.98、24p；实验版另有 40p 和 59.94p | 第 24 版的 23.98/24p 已在实机上确认可用。40p 和 59.94p 尚待实拍确认 |
+| 2.9K 4:3 | 2880×2160 | 23.98、24、25、29.97p；实验版另有 59.94p | 59.94p 尚待实拍确认 |
+| 3.2K 4:3 | 3200×2400 | 23.98、24、25、29.97、59.94p | 实验版新增。菜单图标为 3.2K 4:3。尚待实拍确认 |
 | 4K 16:9 高帧率 | 3840×2160 | 50、59.94p | 实验性功能，使用快速传感器读取 |
+
+### Exp10 可选实验版
+
+在下面的构建命令中追加 `--gate-43-60 --live-crop`。两个开关也可分别使用。请保留旧版两个 BIN 文件，先用空卡测试。
+
+- 视频：选择 `2.9K 4:3 → 59.94p`、`3.2K 4:3 → 59.94p`、`4K 4:3 → 59.94p`，或 `4K 4:3` 后再选原来的 50p 档。4K 4:3 选中时，这一档显示为 40P，按 40 帧记录。这些模式都用请求 208 的 3882×1456 读取，并保留十个独立 RAW 缓冲区。3.2K 是 3200×2400，菜单里显示成和另外两个 4:3 一样的 3.2K 4:3 图标，也提供 23.98 到 29.97p。它的高度超过 2160，所以和 4K 4:3 一样用 16 张输出图；59.94p 时用池 6。2.9K 和 3.2K 都没有 40p。请横摇拍摄持续运动的目标 10 秒，检查是否仍有重复帧。垂直细节低于 29.97p 及以下。
+- 照片：使用 P/S/A/M、**L 4:3**，关闭 35mm 格式及数码变焦，建议先选 FINE + RAW。在按钮/拨盘设置的 `Fn1 SHORTCUT` 中选 `LIVE CROP`。按 Fn1 依次切换关闭、1.3×、1.6×、2×、3×、4×、8×、关闭。重新指定 Fn1 或重启会清除裁切倍率。
+- JPEG 目标尺寸分别是 8960×6720、7296×5472、5824×4368、3872×2904、2912×2184、1440×1080。3× 和 8× 取最接近且变焦步进为整数的 4:3 尺寸。只裁切 L 档主 JPEG，不裁切 RAF。快速回看可能显示完整画面；请在电脑上核对文件。M/S 不支持裁切，即使取景已放大，成片也不会裁切。切回视频时不使用照片裁切。
+
+两项均为实验功能，尚待实拍确认。用 `python tests/replay_live_crop.py STOCK_RAM.bin BUILD_DIR` 和 `python tests/replay_uhd_hfr.py STOCK_RAM.bin BUILD_DIR` 可回放打包后的 ARM 代码，无法代替实际拍摄。
+
+### 直接使用 SD 文件夹
+
+仓库 [`SD`](SD/README.md) 文件夹里有当前的 `ffinit.bin`、`ffboot.bin`，以及 `LT1`、`LT2`、`LT3`。把这五项复制到 SD 卡根目录，插入卡槽 1，用充满电的电池开机。两个 BIN 必须一起使用。
+
+这两个 BIN 是非官方实验文件，按现状提供，没有保证，可能损坏文件或使相机停止响应。它们只供个人非商业测试，不得出售或用于收费产品。完整说明见 [SD/README.md](SD/README.md)。
 
 ### 构建和使用
 
@@ -42,7 +59,7 @@ python3 verify.py build/full
 
 ## English
 
-GFX100S-3000LUT is an experimental firmware patch for the Fujifilm GFX100S running official firmware 2.13. The camera starts the patch from an SD card, and the patch runs in memory without writing to the camera's internal flash. The current version is build 25 (monitor revision 8), based on [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) 0.2.
+GFX100S-3000LUT is an experimental firmware patch for the Fujifilm GFX100S running official firmware 2.13. The camera starts the patch from an SD card, and the patch runs in memory without writing to the camera's internal flash. The current version is Exp10, based on build 25 (monitor revision 8) and [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) 0.2.
 
 ### Main features
 
@@ -53,9 +70,25 @@ GFX100S-3000LUT is an experimental firmware patch for the Fujifilm GFX100S runni
 
 | Video mode | Resolution | Frame rates | Current test status |
 |---|---|---|---|
-| 4K 4:3 | 3840×2880 | 23.98, 24p | Confirmed working on the camera with build 24; build 25 uses the same capture and buffer settings |
-| 2.9K 4:3 | 2880×2160 | 23.98, 24, 25, 29.97p | Build 25 uses the same pipeline as 4K 4:3; passed simulation and awaits a camera test |
+| 4K 4:3 | 3840×2880 | 23.98, 24p; the experimental build also offers 40p and 59.94p | 23.98 and 24p were confirmed on the camera with build 24. 40p and 59.94p still need a camera recording |
+| 2.9K 4:3 | 2880×2160 | 23.98, 24, 25, 29.97p; the experimental build also offers 59.94p | 59.94p still needs a camera recording |
+| 3.2K 4:3 | 3200×2400 | 23.98, 24, 25, 29.97, 59.94p | Added in the experimental build. The menu badge reads 3.2K 4:3. A camera recording is still required |
 | 4K 16:9 high frame rate | 3840×2160 | 50, 59.94p | Experimental; uses fast sensor readout |
+
+### Exp10 experimental build
+
+Add `--gate-43-60 --live-crop` to the build command below. Either switch can also be used alone. Keep the previous pair of BIN files, and test on an empty card first.
+
+- Video: choose `2.9K 4:3` and 59.94p, `3.2K 4:3` and 59.94p, `4K 4:3` and 59.94p, or `4K 4:3` and the old 50p item. While 4K 4:3 is selected, that item is labelled 40P and records 40 frames. These modes use the 3882×1456 readout of request 208 and keep ten separate RAW buffers. 3.2K is 3200×2400 and uses the same 3.2K 4:3 badge as the other 4:3 sizes. It also offers 23.98 to 29.97p. Its height is above 2160, so it uses 16 output pictures like 4K 4:3, and pool 6 at 59.94p. 2.9K and 3.2K have no 40p. Pan across a moving subject for 10 seconds and check for repeated frames. Vertical detail is lower than at 29.97p and below.
+- Photos: use P/S/A/M and **L 4:3**, turn off 35mm format and digital zoom, and prefer FINE + RAW. In the button settings, set `Fn1 SHORTCUT` to `LIVE CROP`. Fn1 cycles Off, 1.3×, 1.6×, 2×, 3×, 4×, 8×, Off. Assigning Fn1 again, or restarting, clears the crop. The JPEG sizes are 8960×6720, 7296×5472, 5824×4368, 3872×2904, 2912×2184 and 1440×1080. Only the L main JPEG is cropped. RAF is not cropped. M and S are not cropped.
+
+Both features are experimental and still need a camera test. `python tests/replay_live_crop.py STOCK_RAM.bin BUILD_DIR` and `python tests/replay_uhd_hfr.py STOCK_RAM.bin BUILD_DIR` replay the packed ARM code. They do not replace a camera test.
+
+### Use the SD folder
+
+The [`SD`](SD/README.md) folder holds the current `ffinit.bin`, `ffboot.bin`, `LT1`, `LT2` and `LT3`. Copy those five items to the root of the SD card, put the card in slot 1, and switch on with a full battery. Use both BIN files together.
+
+These BIN files are unofficial experimental files. They are provided as they are, with no warranty, and they can damage files or stop the camera. They are for personal, non-commercial testing only. Do not sell them or use them in a paid product. The full notice is in [SD/README.md](SD/README.md).
 
 ### Build and use
 
@@ -70,7 +103,7 @@ python3 verify.py build/full
 
 3. Back up the SD card. Copy `ffinit.bin` and `ffboot.bin` from the same build to the root of the card, insert it into **slot 1**, and switch on with a **full battery**.
 4. Put LUTs in `LT1`, `LT2` and the other folders. Rename `.CUBE` files to `.CUB`. Choose a folder with LUT FOLDER and a file with LUT FILE. CUSTOM 3D LUT starts as STILLS + DISPLAY and loads the first LUT in `LT1`. See [LUT instructions](docs/LUTS.md).
-5. In the movie menu, choose 4K 4:3 or 2.9K 4:3 under MOVIE MODE. The camera can play 2880×2160 clips; copy 3840×2880 clips to a computer to play them.
+5. In the movie menu, choose 4K 4:3, 3.2K 4:3 or 2.9K 4:3 under MOVIE MODE. The camera can play 2880×2160 clips; copy 3840×2880 clips to a computer to play them.
 
 ### Precautions and recovery
 

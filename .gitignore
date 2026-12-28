@@ -7,6 +7,8 @@ local_data/
 *.dat
 *.bin
 *.BIN
+!SD/ffinit.bin
+!SD/ffboot.bin
 *.elf
 *.o
 *.su

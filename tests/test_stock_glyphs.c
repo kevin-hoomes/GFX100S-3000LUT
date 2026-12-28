@@ -74,9 +74,11 @@ int main(void) {
         const ProIconDesc *desc = gfx_pro_hook_icon_desc(id);
         assert(desc && desc->magic == PRO_ICON_DESC_MAGIC && desc->icon_id == id);
         u32 w = gfx_pro_hook_icon_width(id), h = gfx_pro_hook_icon_height(id);
-        assert(w == (id < PRO_FS_SMALL ? 80 : id < PRO_RAIL_PIXEL ? 36 : id < PRO_FPS_SMALL ? 150 :
+        assert(w == (id == PRO_32K_RAIL ? 150 : id == PRO_32K_TILE ? 80 :
+                     id < PRO_FS_SMALL ? 80 : id < PRO_RAIL_PIXEL ? 36 : id < PRO_FPS_SMALL ? 150 :
                      id < PRO_FILM_RAIL ? 66 : id < PRO_FILM_SMALL ? 150 : id < PRO_FILM_TILE || id >= PRO_ICON_TRAILS_2 ? 36 : 80));
-        assert(h == (id < PRO_FS_SMALL ? 48 : id < PRO_RAIL_PIXEL ? 36 : id < PRO_FPS_SMALL ? 42 :
+        assert(h == (id == PRO_32K_RAIL ? 42 : id == PRO_32K_TILE ? 48 :
+                     id < PRO_FS_SMALL ? 48 : id < PRO_RAIL_PIXEL ? 36 : id < PRO_FPS_SMALL ? 42 :
                      id < PRO_FILM_RAIL ? 32 : id < PRO_FILM_SMALL ? 42 : id < PRO_FILM_TILE || id >= PRO_ICON_TRAILS_2 ? 36 : 48));
         buf[w*h] = 0xdeadbeef;
         unsigned char req[96] = {0};
@@ -95,8 +97,8 @@ int main(void) {
         checksums[id-PRO_Q_FILM] = hash;
 #if defined(PRO_GATE_ROWS) || defined(PRO_RATE_75P)
         /* MOVIE SETTING lays size and rate on top of each other: the size left of 55, the rate from 58 on, as stock's. */
-        if (id >= PRO_RAIL_PIXEL && id < PRO_FPS_SMALL) for (u32 i = 0; i < w*h; ++i)
-            assert(!buf[i] || (id < PRO_RAIL_FPS ? i % w < 55 : i % w >= 58));
+        if ((id >= PRO_RAIL_PIXEL && id < PRO_FPS_SMALL) || id == PRO_32K_RAIL) for (u32 i = 0; i < w*h; ++i)
+            assert(!buf[i] || ((id < PRO_RAIL_FPS || id == PRO_32K_RAIL) ? i % w < 55 : i % w >= 58));
 #endif
         for (u32 size = 1; size <= 80; size += 3) {
             buf[size*size] = 0xdeadbeef;

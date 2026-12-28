@@ -272,9 +272,9 @@ SECTIONS {{
 
   .pro_icon_descs 0x{ICON_DESCS_ADDR:08x} : {{
     KEEP(*(.rodata.g_pro_icon_descs))
-    . = 0x{ICON_DESCS_ADDR + 0x200:08x};
+    . = 0x{ICON_DESCS_ADDR + 0x220:08x};
   }} :icond
-  ASSERT(SIZEOF(.pro_icon_descs) == 0x0200, "ERROR: .pro_icon_descs must be 512 B!")
+  ASSERT(SIZEOF(.pro_icon_descs) == 0x0220, "ERROR: .pro_icon_descs must be 544 B!")
 
   .pro_shared_state 0x{SHARED_STATE_ADDR:08x} (NOLOAD) : {{
     *(EXCLUDE_FILE(*unified_pro_usbc_dwc3_uvc.o *unified_pro_raw_mjpeg_rec.o *unified_pro_audio_wm8962_dsp.o *unified_pro_usb_ssd.o *unified_pro_usb_readahead.o) .pro_shared_state*)
@@ -518,7 +518,7 @@ def build_dual_slot_payload(
         if shared_a != shared_b:
             raise AssertionError("Shared room symbols differ between slots")
 
-    if len(tramp_bytes) != 0x1000 or len(disp_raw) != 0x0C00 or len(icon_descs_bytes) != 0x0200:
+    if len(tramp_bytes) != 0x1000 or len(disp_raw) != 0x0C00 or len(icon_descs_bytes) != 0x0220:
         raise AssertionError("Fixed A/B trampoline/dispatch/icon section size mismatch")
     # The descriptor section is shared across slots. It must contain no slot-local pointers.
     if icon_descs_bytes != _extract(elf_b, ".pro_icon_descs", build_dir / "slot_b_icons.bin"):

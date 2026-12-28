@@ -28,6 +28,10 @@ RATES = {0: "23.98", 1: "24", 2: "25", 3: "29.97", 4: "50", 5: "59.94", 0x20: "7
 KINDS = {0: "stock", 1: "2880 x 2160", 2: "75p", 3: "3840 x 2880"}
 HEADER = (Path(__file__).resolve().parents[1] / "payload/src/pro_gate_table.h").read_text()
 UHD_RATES, FULL_RATES = (tuple(range(int(re.search(n + r" = (\d)", HEADER)[1]) + 1)) for n in ("PRO_GATE_43_LAST", "PRO_GATE_FULL_LAST"))
+if "if (rate == 5u) return 1u;" in HEADER:
+    UHD_RATES, FULL_RATES = (*UHD_RATES, 5), (*FULL_RATES, 5)
+if "if (full && rate == 4u) return 1u;" in HEADER:
+    FULL_RATES = (*FULL_RATES, 4)
 
 
 class Movie(rm.Menu):
@@ -69,14 +73,15 @@ class Movie(rm.Menu):
 
 
 def kept_rate(row, rate):
-    """The rate of a 4:3 row chosen from this one. 2880 x 2160 takes the one stock shows for UHD: 25p for 50p, 29.97p for 59.94p."""
+    """The rate of a 4:3 row chosen from this one. A rate the row does not have falls back to the nearest slower rate it does have."""
     if row == 0x20: return rate if rate in FULL_RATES else FULL_RATES[0]
+    if 5 in UHD_RATES: return {4: 2}.get(rate, rate)
     return {4: 2, 5: 3}.get(rate, rate)
 
 
 def expect(size, rate):
-    if size == 0x21: return 1 if rate in UHD_RATES else None
-    if size == 0x20: return 3 if rate in FULL_RATES else None
+    if size == 0x21: return (6 if rate == 5 else 1) if rate in UHD_RATES else None
+    if size == 0x20: return (7 if rate == 4 else 3) if rate in FULL_RATES else None
     return 2 if rate == 0x20 else 0
 
 

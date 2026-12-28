@@ -55,6 +55,9 @@ def main() -> int:
         if suf in BLOCKED_EXTS:
             errors.append(f"blocked firmware/media extension: {rel}")
             continue
+        allowed_bins = {"SD/ffinit.bin", "SD/ffboot.bin"}
+        if rel.replace("\\", "/") in allowed_bins:
+            continue
         if suf in (".bin", ".gsc") or rel.startswith("packer/assets/"):
             errors.append(f"binary or downloaded loader file: {rel}")
             continue

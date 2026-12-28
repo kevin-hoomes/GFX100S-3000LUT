@@ -54,7 +54,7 @@ from packer.font_widths import font_width_flags, letter_widths
 from packer.ui_rules import check as check_ui
 from packer.shutter_index import shutter_index_flags
 from packer.dat_unpack import load_ram_from_dat, read_and_verify_dat
-from packer import memory_areas, space
+from packer import live_crop, memory_areas, space
 from packer.hyb2_sd_pack import BOOT_FILE_MAX, ModOverlay, OverlayRegion, PatchWord, pack_hybrid_nor_sd_card
 from packer.menu_builder import build_menu_arena, check_menu_wiring, verify_imx461_slots
 from packer.look_guard import check as check_looks
@@ -93,11 +93,15 @@ def _encode_hooks(
     clarity_probe: bool = False,
     monitor_43: bool = False,
     record_probe: bool = False,
+    crop: bool = False,
+    gate_43_60: bool = False,
 ) -> List[PatchWord]:
     edits: List[PatchWord] = []
     enabled_set = set(enabled_features)
 
     hooks = list(feat.HOOK_SPECS)
+    if crop:
+        hooks.extend(live_crop.hooks(ram, tramp_va, _enc_arm_branch))
     if monitor_43:
         hooks.extend((feat.MONITOR_43_HOOK, feat.MONITOR_SWITCH_HOOK, *feat.MONITOR_SUBMIT_HOOKS,
                       *feat.MONITOR_CINEMA_HOOKS, *feat.MONITOR_MODE4_HOOKS))
@@ -114,6 +118,9 @@ def _encode_hooks(
         if not (feature_tests or test_twin) or "af_capture" not in enabled_set:
             raise ValueError("AF observation requires --feature-tests and af_capture")
         hooks.extend(feat.AF_OBSERVE_HOOKS)
+    if gate_43_60:
+        hooks.append(feat.HookSpec("gate_hfr_pool", "movie_table", "branch", 0x0232C430,
+                                   0x13A03003, "pro_gate_hfr_select"))
     if mem_watch:
         if not (debug_gate or test_twin) or "stills" not in enabled_set:
             raise ValueError("Memory counters need a developer build with --debug-gate or --test-twin, and stills")
@@ -202,6 +209,10 @@ def _build_image(args: argparse.Namespace) -> int:
         raise ValueError("--record-probe needs --monitor-43, cinema, movie_raw and movie_buffers")
     if args.evf_probe and not args.monitor_43:
         raise ValueError("--evf-probe needs --monitor-43")
+    if args.gate_43_60 and (not args.monitor_43 or not {"open_gate", "uhd_hfr"} <= set(enabled)):
+        raise ValueError("--gate-43-60 needs --monitor-43, open_gate and uhd_hfr")
+    if args.live_crop and not {"menus", "stills"} <= set(enabled):
+        raise ValueError("--live-crop needs menus and stills")
     if args.usb_diagnostics and not {"menus", "comms_diag"} <= set(enabled):
         raise ValueError("USB diagnostics require menus and comms_diag (full profile)")
     if args.feature_tests and not {"menus","stills","cinema","audio_tc","hwlut",
@@ -259,6 +270,14 @@ def _build_image(args: argparse.Namespace) -> int:
         zclob = feat.ZCLOB_SYM_ORDER
         shared = feat.SHARED_STATE_SYMS
         exports = feat.EXPORTED_SYMS
+        asm_sources = feat.ASM_SOURCES
+        if args.live_crop:
+            asm_sources += ("pro_live_crop.S",)
+            aapcs += live_crop.TARGETS
+            exports += (*live_crop.TARGETS, "pro_crop_level")
+            shared += ("pro_crop_level",)
+            for name in ("pro_native_menus.c", "pro_fn_bulb_snap.c"):
+                defines[name] = (*defines.get(name, ()), "-DPRO_LIVE_CROP=1")
         if args.monitor_43:
             monitor_syms = tuple(dict.fromkeys((feat.MONITOR_43_HOOK.target, feat.MONITOR_SWITCH_HOOK.target,
                                   "pro_monitor_submit", "pro_cinema_call",
@@ -274,6 +293,15 @@ def _build_image(args: argparse.Namespace) -> int:
             defines[name] = (*defines[name], "-DPRO_MONITOR_43=1", "-Oz", "-mno-unaligned-access")
             if args.evf_probe:
                 defines[name] = (*defines[name], "-DPRO_EVF_PROBE=1")
+            if args.gate_43_60:
+                for name in ("pro_gate_table.c", "pro_uhd_hfr.c", "pro_cinema_display.c",
+                             "pro_native_menus.c", "pro_live_assist.c"):
+                    defines[name] = (*defines.get(name, ()), "-DPRO_MONITOR_43=1", "-DPRO_GATE_43_60=1")
+                defines["pro_gate_table.c"] = (*defines["pro_gate_table.c"], "-Oz", "-mno-unaligned-access")
+                defines["pro_native_menus.c"] = (*defines["pro_native_menus.c"], "-Oz", "-mno-unaligned-access")
+                defines["pro_live_nd_dgo_hook.c"] = (*defines.get("pro_live_nd_dgo_hook.c", ()), "-Oz", "-mno-unaligned-access")
+                aapcs += ("pro_gate_hfr_select",)
+                exports += ("pro_gate_hfr_select", "pro_gate_hfr_pool")
         if args.record_probe:
             probes = tuple(dict.fromkeys(("pro_recdiag_check", *(h.target for h in feat.RECDIAG_HOOKS))))
             os_sources += ("pro_recdiag.c",)
@@ -357,7 +385,7 @@ def _build_image(args: argparse.Namespace) -> int:
             build_dir=build_dir,
             os_sources=os_sources,
             o3_sources=feat.O3_SOURCES,
-            asm_sources=feat.ASM_SOURCES,
+            asm_sources=asm_sources,
             exported_syms=exports,
             shared_state_syms=shared,
             immutable_syms=immutable,
@@ -390,7 +418,7 @@ def _build_image(args: argparse.Namespace) -> int:
             payload.menu_arena_size,
             payload.shared_state_size,
             enabled_features=enabled, has_cube=bool(args.cube or args.sd_cube), has_flog=bool(args.flog),
-            feature_tests=args.feature_tests,
+            feature_tests=args.feature_tests, gate_43_60=args.gate_43_60,
         )
         print(
             f"      OK: arena={len(menu.menu_arena):,} B, shared={len(menu.shared_state):,} B, "
@@ -418,6 +446,8 @@ def _build_image(args: argparse.Namespace) -> int:
             clarity_probe=args.clarity_probe,
             monitor_43=args.monitor_43,
             record_probe=args.record_probe,
+            crop=args.live_crop,
+            gate_43_60=args.gate_43_60,
         )
         rows = check_menu_wiring(enabled, {e.name for e in edits}, usb_diagnostics=args.usb_diagnostics)
         if rows:
@@ -494,6 +524,9 @@ def _build_image(args: argparse.Namespace) -> int:
             "debug_gate": bool(args.debug_gate),
             **({"monitor_probe": True} if args.monitor_probe else {}),
             **({"monitor_43": True, "monitor_revision": 8} if args.monitor_43 else {}),
+            **({"gate_43_60": True, "gate_43_60_revision": 10} if args.gate_43_60 else {}),
+            **({"live_crop": "T7.1", "crop_level": hex(payload.syms_a["pro_crop_level"])}
+               if args.live_crop else {}),
             **({"evf_probe": True} if args.evf_probe else {}),
             **({"record_probe": {"address": [hex(s["g_pro_recdiag"]) for s in (payload.syms_a, payload.syms_b)]}}
                if args.record_probe else {}),
@@ -647,6 +680,10 @@ def build_parser() -> argparse.ArgumentParser:
                          help="3840x2880 diagnostic: keep stock video geometry and show LCD/EVF fields on screen.")
     monitor.add_argument("--monitor-43", action="store_true",
                          help="Full-screen 4:3 capture and LCD/EVF monitoring for 3840x2880 and 2880x2160.")
+    p.add_argument("--gate-43-60", action="store_true",
+                   help="With --monitor-43: experimental 2880x2160, 3200x2400 and 3840x2880 4:3 at 59.94p using sensor request 208.")
+    p.add_argument("--live-crop", action="store_true",
+                   help="Add LIVE CROP to Fn1 SHORTCUT for L 4:3 stills (1.3x, 1.6x, 2x, 3x, 4x, 8x).")
     p.add_argument("--record-probe", action="store_true",
                    help="With --monitor-43: show why a 3840x2880 recording stopped, also while saving.")
     p.add_argument("--evf-probe", action="store_true",

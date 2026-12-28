@@ -268,7 +268,7 @@ def movie_sizes():
         inside = centred(size, 31.5, 8, 17, 28, 5, 4) if len(size) == 2 else centred(size, 31.5, 8, 10, 28, 3.5, 2)
         after = centred(shape, 97, 7, 18, 30, 5, 5) if len(shape) == 3 else centred(shape, 97, 7, 13, 30, 4, 3)
         return draw(union(cut(rounded(3, 0, 60, 44, 4), inside, *holes), after), 130, 44)
-    return [icon("4K", "4:3"), icon("2.9K", "4:3"), icon("4K", "CROP")]
+    return [icon("4K", "4:3"), icon("2.9K", "4:3"), icon("3.2K", "4:3")]
 
 
 # Drive menu: neutral density (ND), graduated ND (GND) and dual gain (DGO), all in

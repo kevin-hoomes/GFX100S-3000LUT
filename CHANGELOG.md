@@ -2,6 +2,33 @@
 
 ## Changes on top of 0.2
 
+### Exp10: 3.2K 4:3 badge, 29 December 2026
+
+- MOVIE MODE draws 3200 x 2400 with the same film-frame badge, size rail and Q-menu tile as 3840 x 2880 and 2880 x 2160. The badge reads 3.2K 4:3. The hidden 1:1 crop no longer owns that badge.
+- The `SD` folder holds this build's `ffinit.bin` and `ffboot.bin`, plus `LT1`, `LT2` and `LT3`. Those BIN files are unofficial, provided with no warranty, and limited to personal non-commercial testing. See [SD/README.md](SD/README.md).
+
+### Exp9: 4K 4:3 at 40p, 29 December 2026
+
+- The 3840 x 2880 rate that stands on the stock 50p item is now 40p. While that size is selected the item shows 40P. Request 208 keeps the 3882 x 1456 readout. The sensor frame is 2256 lines, 39.99 fps at 72 MHz and 798 clocks. The recorder count, MVE rate and 4:3 50p movie rows follow 40 fps. Pool 6, 16 pictures and the request 208 handoff stay the same. 2880 x 2160 and 3200 x 2400 do not gain this rate. Timecode still counts the 50p way.
+
+### Exp8: 3.2K 4:3, 29 December 2026
+
+- `--gate-43-60` also opens 3200 x 2400. The size records at 23.98, 24, 25, 29.97 and 59.94p. 59.94p uses the same request 208 readout as 2880 x 2160. The height is above 2160, so the mode keeps the 3840 x 2880 pool: 16 pictures of 2940 lines and pool 6. 50p stays closed for this size.
+
+### Exp7: 4K 4:3 at 45p, 29 December 2026
+
+- `--gate-43-60` also opens 3840 x 2880 at 45p. The mode stands on the stock 50p item, shows 45P while that size is selected, and retimes request 208 to 2005 lines. The recorder count, MVE rate and 4:3 50p movie rows follow 45 fps. Pool 6, 16 pictures and the request 208 handoff stay the same as 4K 4:3 at 59.94p. 2880 x 2160 does not gain this rate. Timecode still counts the 50p way.
+
+### Exp6: 4K 4:3 at 59.94p and stronger LiveCrop, 28 December 2026
+
+- `--gate-43-60` also opens 3840 x 2880 at 59.94p. The mode keeps the FULL output pool, 16 pictures and encoder reference pages, and uses the request 208 readout, ten stock RAW addresses and the 59.94p handoff from the 2.9K experiment. ISP row 25 scales the 3882 x 1456 image to 3840 x 2880. The stock high-frame-rate selector is redirected to pool 6 only for this size and rate.
+- `--live-crop` adds 3x, 4x and 8x. The JPEG sizes are 3872 x 2904, 2912 x 2184 and 1440 x 1080, the nearest 4:3 crops whose removed width is a whole zoom step. 11648 is not divisible by 3 or 8.
+
+### Exp5: 2.9K 4:3 at 59.94p and LiveCrop, 28 December 2026
+
+- `--profile full --monitor-43 --gate-43-60` adds 2880 x 2160 recording at 59.94p with the subsampled readout of request 208. Exp4 still repeated four pictures every ten frames. Exp5 retains the 4:3 frontend flags and restores ten independent stock UHD RAW buffers for this rate only.
+- `--live-crop` adds LIVE CROP to Fn1 SHORTCUT. The port of [LiveCrop T7.1](https://github.com/Zane0227/GFX100S-LiveCrop) adapts live view, AF and native-size JPEG output for L 4:3 stills. The Fn1 setting and crop level are separate; the level starts at OFF and is latched per shot. Both experiments need camera testing.
+
 ### Build 25 (monitor revision 8), 28 December 2026
 
 - `--profile full --monitor-43` builds the full-screen 4:3 monitoring version. Both 3840 x 2880 and 2880 x 2160 use the 10-bit Mode 4 capture pipeline from [YuYue1208/gfx-cinema-firmware](https://github.com/YuYue1208/gfx-cinema-firmware) v9.2.1, with the local buffer allocations.

@@ -105,7 +105,9 @@ extern "C" {
 #define PRO_FILM_SMALL              (PRO_FILM_RAIL + 2u)
 #define PRO_FILM_TILE               (PRO_FILM_SMALL + 2u)
 #define PRO_ICON_TRAILS_2           (PRO_FILM_TILE + 2u)  /* STAR TRAILS of 2, 4, 8 and 16 photos, 36x36 */
-#define PRO_ICON_ID_MAX             (PRO_ICON_TRAILS_2 + 3u)
+#define PRO_32K_RAIL                (PRO_ICON_TRAILS_2 + 4u)
+#define PRO_32K_TILE                (PRO_32K_RAIL + 1u)
+#define PRO_ICON_ID_MAX             PRO_32K_TILE
 #define PRO_ICON_COUNT              (PRO_ALIAS_COUNT + (PRO_ICON_ID_MAX - PRO_Q_FILM + 1u))
 #define PRO_ICON_DEFAULT_DIM        36u
 #define PRO_ICON_BADGE_W            150u

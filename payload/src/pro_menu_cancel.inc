@@ -153,7 +153,7 @@ static uint32_t cancel_movie_ok(const MenuCopy *b, const MenuCopy *a) {
     if (pix != a->movie[1] && pix) {
         if (!IS_GATE_ROW(pix) || !HAS_GATE_ROW(pix) || FUJI_UI_BLOCK[0] != 44u || FUJI_UI_BLOCK[0x6c] != 8u ||
             FUJI_UI_BLOCK[0x70] != 2u ||
-            pro_movie_rate(FUJI_UI_BLOCK) > (uint32_t)(pix == PRO_MOV_PIX_FULL ? PRO_GATE_FULL_LAST : PRO_GATE_43_LAST)) return 0u;
+            !pro_gate_43_rate(pix == PRO_MOV_PIX_FULL, pro_movie_rate(FUJI_UI_BLOCK))) return 0u;
     }
     if (fps != a->movie[2] && fps)
         return fps == PRO_MOV_FPS_VAL_BASE && HAS_75P && fhd_shown() && pro_movie_rate(FUJI_UI_BLOCK) == FUJI_MOV_FPS_5994;

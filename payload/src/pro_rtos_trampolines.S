@@ -16,8 +16,8 @@
  *      - 0x00899400..0x008997FF: dispatch_B[256] (1024 B)
  *      - 0x00899800..0x008998FF: dispatch_zclob[64] (256 B)
  *      - 0x00899900..0x0089993F: ProAbHeader ('ABM1', 64 B)
- *   3. `.pro_icon_descs`   @ 0x00899C00..0x00899DFF (512 B):
- *      - Fixed-VA ProAbIconDesc[64] permanently targeted by ui_icon_tbl_*_desc (0x001F2E74+)
+ *   3. `.pro_icon_descs`   @ 0x00899C00..0x00899E1F (544 B):
+ *      - Fixed-VA ProAbIconDesc[68] permanently targeted by ui_icon_tbl_*_desc (0x001F2E74+)
  *   4. `.pro_immutable`    @ 0x0089F000..0x0089F6FF (<= 1792 B, NEVER overwritten by host!):
  *      - Legacy unhooked tx_*_d32 stubs (symbol compat only; NEVER hook on VFPv4-D16 silicon!)
  *      - gfx_pro_cfg_f7_debug_gate (identity-preserving RAM-only 0xF7=1 USB debug gate)
@@ -264,7 +264,7 @@ gfx_pro_sync_icache_cb:
  *       +0x10: optional 'MENU' (0x4D454E55) + flags/src/dst/len for atomic menu_arena copy
  *              (checks *(u8*)0x01B08A24 == 0 unless PRO_AB_FLAG_FORCE_MENU set)
  *     Validates all 256 words of target_disp (sanitizing 0 -> PRO_AB_FALLBACK_RET0_VA),
- *     cleans D-cache (payload + 0x00899000..0x00899E00), broadcasts 4-core ICIALLUIS+BPIALLIS
+ *     cleans D-cache (payload + 0x00899000..0x00899E20), broadcasts 4-core ICIALLUIS+BPIALLIS
  *     BEFORE flipping, then executes SINGLE 32-bit atomic store to 0x00898FF8.
  *     Always clears magic/menu_magic and returns r0=0 (status/aux in req+0x34 & ProAbHeader+0x38).
  * ============================================================================ */
@@ -371,12 +371,12 @@ gfx_pro_ab_commit_cb:
     ldmiane r3, {r0, r1, r2}
     blne  .Limm_copy_and_clean
 
-    /* 7. Clean D-cache: payload (r7, r10) + entire 0x00899000..0x00899E00 (dispatch/zclob/hdr/icons) */
+    /* 7. Clean D-cache: payload (r7, r10) + entire 0x00899000..0x00899E20 (dispatch/zclob/hdr/icons) */
     mov   r0, r7
     mov   r1, r10
     bl    .Limm_dccmvac_range
     sub   r0, r5, #0x900             /* 0x00899000 */
-    mov   r1, #0x0e00                /* 3584 B -> 0x00899E00 */
+    mov   r1, #0x0e20                /* 3616 B -> 0x00899E20 */
     bl    .Limm_dccmvac_range
 
     /* 8. Broadcast 4-core ICIALLUIS + BPIALLIS BEFORE flipping g_active_tbl_ptr! */
@@ -429,7 +429,7 @@ gfx_pro_ab_commit_cb:
  *       +0x08: new_word             (replacement 32-bit word)
  *       +0x0C: optional 'OLD1' (0x4F4C4431) + expected_old @ +0x10
  *     Strictly rejects flash/MMIO, null, BKUP (primary/shadow/undo),
- *     identity_checks[0..1], trampoline+dispatch+header+icon_descs (0x00898000..0x00899E00),
+ *     identity_checks[0..1], trampoline+dispatch+header+icon_descs (0x00898000..0x00899E20),
  *     and immutable/telemetry page (0x0089F000..0x008A0000).
  *     Always clears magic/old_magic and returns r0=0 (status/err_addr/applied in req+0x14).
  * ============================================================================ */
@@ -527,7 +527,7 @@ gfx_pro_imm_patch_ro_word_cb:
     .word BKUP_UNDO_START,     BKUP_UNDO_END
     .word ID_CHK_0_START,      ID_CHK_0_END
     .word ID_CHK_1_START,      ID_CHK_1_END
-    .word PRO_AB_TRAMP_BASE,   0x00899e00            /* trampolines + dispatch_ab + header + icon_descs */
+    .word PRO_AB_TRAMP_BASE,   0x00899e20            /* trampolines + dispatch_ab + header + icon_descs */
     .word PRO_AB_IMMUTABLE_BASE, PRO_AB_TELEM_END
     .word 0
 
@@ -822,14 +822,14 @@ g_pro_ab_header:
     .space 704, 0                    /* +0x940..+0xBFF: zero-padded to 3072 B */
 
 /* ============================================================================
- * 4. FIXED-VA ICON DESCRIPTORS @ 0x00899C00..0x00899DFF (512 B = 64 x 8 B)
+ * 4. FIXED-VA ICON DESCRIPTORS @ 0x00899C00..0x00899E1F (544 B = 68 x 8 B)
  * ============================================================================ */
 .section .pro_icon_descs, "aw", %progbits
 
 .global g_pro_ab_icon_descs
 .type g_pro_ab_icon_descs, %object
 g_pro_ab_icon_descs:
-    .space 512, 0
+    .space 544, 0
 
 /* ============================================================================
  * 5. HOT-RELOADABLE APPLICATION TRAMPOLINES (Slot A / Slot B / Legacy .app)

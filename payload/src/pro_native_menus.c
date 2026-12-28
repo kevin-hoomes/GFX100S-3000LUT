@@ -82,7 +82,12 @@ extern uint32_t pro_gate_selected(const uint8_t *block) __attribute__((weak));
 #define MJPEG_ONLY_ROW { PARENT_MOVIE, 11, 0, 0x00, 104, 0x7ED, 0u, 0u, "MJPEG MOVIE", "MJPEG MOVIE" }
 #endif
 #define ES_SHORT_ROW { PARENT_SHOOTING, 2, 0, 0x00, 100, 0x7EC, 0u, 0u, "ES SHORT LAG", "SINGLE, 1/60 TO 1/3200" }
-#define HAS_GATE_ROW(v) ((v) == 0x20u ? HAS_FULL : HAS_43)
+#ifdef PRO_GATE_43_60
+#define HAS_32K 1u
+#else
+#define HAS_32K 0u
+#endif
+#define HAS_GATE_ROW(v) ((v) == 0x20u ? HAS_FULL : (v) == 0x22u ? HAS_32K : HAS_43)
 extern uint32_t gfx_pro_hwlut_cube_supported(void) __attribute__((weak));
 extern uint32_t gfx_pro_hwlut_has_user_cube(void) __attribute__((weak));
 extern const ProSdLogProfile *gfx_pro_hwlut_user_log(void) __attribute__((weak));
@@ -721,7 +726,14 @@ static const ProChoice k_pro_opts[] = {
     { "DARK",   "DARK MENU" },
     { "NIGHT",  "STARLIGHT MODE" },
     { "FRAME",  "SURROUND VIEW" },
+#ifdef PRO_LIVE_CROP
+    { "CROP",   "LIVE CROP" },
+#define CROP_EXTRA 1
+#else
+#define CROP_EXTRA 0
+#endif
 
+    /* Offsets from here on are increased by CROP_EXTRA. */
     /* 251: PRO_MENU_HDR_HEIF (5 opts: 251..255) */
     STOCK_PAIR(0x81F, 0x821),
     { "HLG",    "HLG (TIFF 16BIT)" },
@@ -764,7 +776,7 @@ static const ProChoice k_pro_opts[] = {
 };
 
 #define PRO_TOTAL_CHILD_OPTS (sizeof(k_pro_opts) / sizeof(k_pro_opts[0]))
-_Static_assert(PRO_TOTAL_CHILD_OPTS == 387u, "k_pro_opts count mismatch");
+_Static_assert(PRO_TOTAL_CHILD_OPTS == 387u + CROP_EXTRA, "k_pro_opts count mismatch");
 
 /* Pro Native Menu descriptors (exact 1:1 with disp_grp 0x7D5..0x80E) */
 /* Choices and help of the rows that differ with "series". One row each in the table below. */
@@ -841,7 +853,7 @@ static const ProMenuDesc k_pro_menus[PRO_DGRP_COUNT] = {
     /* 8. PLAY BACK MENU (tbl=108) — 3 Pro submenus */
     { PARENT_SCREEN_SETUP, 3, 0, 0x00, 150, 0x7F5, 0u, 0u, "FOCUS POINT DISP.",  "SHOW ACTIVE AF BOX IN PLAY" },
     { PARENT_TIME_CODE, 3, 0, 0x00, 153, 0x7F6, 0u, 0u, "LTC RECORDING",     "RECORD TIMECODE / LTC" },
-    { PARENT_PLAYBACK, 5, 0, 0x00, 251, 0x7F7, 0u, 0u, "RAW CONV. HDR HIF", "16BIT TIFF AS HIF, NO CLARITY" },
+    { PARENT_PLAYBACK, 5, 0, 0x00, 251 + CROP_EXTRA, 0x7F7, 0u, 0u, "RAW CONV. HDR HIF", "16BIT TIFF AS HIF, NO CLARITY" },
 
     /* 9. SCREEN SET-UP (tbl=425) — 11 Pro submenus */
     { PARENT_SCREEN_SETUP, 2, 0, 0x00, 159, 0x7F8, 0u, 0u, "DARK MENU",           "DARK MENU" },
@@ -858,7 +870,7 @@ static const ProMenuDesc k_pro_menus[PRO_DGRP_COUNT] = {
 
     /* 10. BUTTON/DIAL (tbl=426) — TOUCH IN MENUS folded into TOUCH SCREEN SETTING (0x01582A28), default OFF */
     { PARENT_BUTTON_DIAL, 3, 0, 0x00, 207, 0x803, 0u, 0u, "TOUCH IN MENUS",   "TOUCH TAP & SCROLL IN MENUS" },
-    { PARENT_BUTTON_DIAL, 5, 0, 0x00, 246, 0x804, 0u, 0u, "Fn1 SHORTCUT",      "FN1 ACTION" },
+    { PARENT_BUTTON_DIAL, 5 + CROP_EXTRA, 0, 0x00, 246, 0x804, 0u, 0u, "Fn1 SHORTCUT",      "FN1 ACTION" },
 
     /* 11. CONNECTION SETTING (tbl=429, dgrp=0x1DF, parent_val=0x20..0x21) */
 #ifdef PRO_USB_DIAGNOSTICS
@@ -875,9 +887,9 @@ static const ProMenuDesc k_pro_menus[PRO_DGRP_COUNT] = {
     { PARENT_USER_SETUP,  2, 0, 0x22, 225, 0x809, 0u, 0u, "SENSOR CLEAN 2X",  "CLEAN NOW RUNS TWICE" },
     { PARENT_POWER_MGMT,  2, 0, 0x23, 228, 0x80A, 0u, 0u, "RUNTIME MEM GUARD", "REAL-TIME MEMORY & BKUP GUARD" },
     { PARENT_POWER_MGMT,  2, 0, 0x24, 230, 0x80B, 0u, 0u, "SOFT SLEEP",        "DRAM-PRESERVING SOFT SLEEP" },
-    { PARENT_IQ,    3, 0, 0x00, 256, 0x80C, 0u, 0u, "COLOUR PIPELINE",   "COLOUR PIPELINE" },
-    { PARENT_IQ,   64, 0, 0x00, 259, 0x80D, 0u, 0u, "LUT FILE",          "CUBE FILES" },
-    { PARENT_IQ,   64, 0, 0x00, 323, 0x80E, 0u, 0u, "LUT FOLDER",        "LT1 TO LT64" }
+    { PARENT_IQ,    3, 0, 0x00, 256 + CROP_EXTRA, 0x80C, 0u, 0u, "COLOUR PIPELINE",   "COLOUR PIPELINE" },
+    { PARENT_IQ,   64, 0, 0x00, 259 + CROP_EXTRA, 0x80D, 0u, 0u, "LUT FILE",          "CUBE FILES" },
+    { PARENT_IQ,   64, 0, 0x00, 323 + CROP_EXTRA, 0x80E, 0u, 0u, "LUT FOLDER",        "LT1 TO LT64" }
 };
 
 static const ProOptDesc k_pro_dr_opts[PRO_DR_VAL_COUNT] = {
@@ -906,7 +918,8 @@ typedef struct {
 static const ProMovieChoice k_pro_mov_pix_opts[PRO_MOV_PIX_VAL_COUNT] = {
     { "3840 x 2880", PRO_RAIL_PIXEL,     0xFF000CF4u, PRO_Q_PIXEL },
     { "2880 x 2160", PRO_RAIL_PIXEL + 1, 0xFF000CF5u, PRO_Q_PIXEL + 1 },
-    { "3840 x 2160", 0, 0xFF000CF6u, 0 }
+    { "3200 x 2400", PRO_32K_RAIL, 0xFF000CF6u, PRO_32K_TILE },
+    { "3840 x 2160", 0, 0, 0 }
 };
 static const ProMovieChoice k_pro_mov_fps_opts[PRO_MOV_FPS_VAL_COUNT] = {
     { UI_RATE_75,  PRO_RAIL_FPS,     PRO_FPS_SMALL,     PRO_Q_FPS },
@@ -1918,7 +1931,11 @@ static uint32_t extend_single_parent(uint32_t p_idx) {
         if (p_idx == PARENT_MOV_PIXEL || p_idx == PARENT_MOV_PIXEL_Q) {
             choices = k_pro_mov_pix_opts;
             first = PRO_MOV_PIX_VAL_BASE;
+#ifdef PRO_GATE_43_60
+            count = 3u; /* 3200 x 2400 is listed. The unverified 1:1 crop stays hidden. */
+#else
             count = 2u; /* Keep the unverified 1:1 crop hidden. */
+#endif
         } else if (p_idx == PARENT_MOV_FPS || p_idx == PARENT_MOV_FPS_Q) {
             choices = k_pro_mov_fps_opts;
             first = PRO_MOV_FPS_VAL_BASE;
@@ -2481,13 +2498,16 @@ static inline uint32_t is_pro_interesting_pred_pair(uint16_t disp_grp, uint32_t 
     return 0u;
 }
 
-/* 2880 x 2160 records at 23.98, 24, 25 and 29.97p, 3840 x 2880 at 23.98 and 24p.
+/* 2880 x 2160 and 3200 x 2400 record at 23.98, 24, 25 and 29.97p, 3840 x 2880 at 23.98 and 24p.
+ * The experimental 59.94p switch also opens 59.94p for those sizes.
+ * 3840 x 2880 also offers 40p on the stock 50p item.
  * Both take the rate UHD shows. 3840 x 2880 selects 23.98p if it has not got that one.
  * Other rates are unavailable while it is selected. Any change of size
  * leaves it, so the row shown is always the row recorded. */
 #define PRO_MOV_PIX_FULL 0x20u
 #define PRO_MOV_PIX_GATE 0x21u
-#define IS_GATE_ROW(v) ((v) == PRO_MOV_PIX_FULL || (v) == PRO_MOV_PIX_GATE)
+#define PRO_MOV_PIX_32K 0x22u
+#define IS_GATE_ROW(v) ((v) == PRO_MOV_PIX_FULL || (v) == PRO_MOV_PIX_GATE || (v) == PRO_MOV_PIX_32K)
 #define FUJI_MOV_FPS_2997 3u
 /* 75p stands on stock Full HD 16:9 at 59.94p. See pro_gate_table.c. */
 #define FUJI_MOV_FPS_5994 5u
@@ -2495,7 +2515,10 @@ static inline uint32_t is_pro_interesting_pred_pair(uint16_t disp_grp, uint32_t 
 #define FUJI_UI_BLOCK ((const volatile uint8_t *)0x01c97eb8u)
 static uint32_t gate_row_on(void) {
     uint32_t set = pro_gate_selected ? pro_gate_selected((const uint8_t *)FUJI_UI_BLOCK) : 0u;
-    return set == PRO_GATE_TABLE_43 || set == PRO_GATE_TABLE_FULL;
+#ifdef PRO_GATE_43_60
+    if (set == PRO_GATE_TABLE_43_60 || pro_gate_is_32k(set)) return 1u;
+#endif
+    return set == PRO_GATE_TABLE_43 || pro_gate_is_full(set);
 }
 /* No feature switch here: the bitrate rows need this limit in every build. */
 /* Tier 2 is 600 Mb/s, 3 is 720. */
@@ -2529,7 +2552,7 @@ static void gate_rate_back(void) {
 static void gate_rate_fit(uint32_t row) {
     uint32_t full = row == PRO_MOV_PIX_FULL, rate = pro_movie_rate(FUJI_UI_BLOCK);
     uint32_t chosen = RATE_KEPT(FUJI_DGRP_MOVIE_FPS), play = RATE_KEPT(FUJI_DGRP_MOVIE_PLAY_FPS);
-    if (rate <= (uint32_t)(full ? PRO_GATE_FULL_LAST : PRO_GATE_43_LAST)) return;
+    if (pro_gate_43_rate(full, rate)) return;
     s_rate_nested = 1u;
     STOCK_COMMIT(FUJI_DGRP_MOVIE_FPS, full ? 0u : PRO_GATE_43_LAST);
     s_rate_nested = 0u;
@@ -2582,7 +2605,7 @@ static uint32_t raw_shown(uint32_t row) {
 
 static uint32_t gate_rate_blocked(uint16_t group, uint32_t value) {
     return group == FUJI_DGRP_MOVIE_FPS && value <= FUJI_MOV_FPS_STOCK_VAL_MAX &&
-           value > (uint32_t)(*PRO_MOV_PIX_MODE_PTR == PRO_MOV_PIX_FULL ? PRO_GATE_FULL_LAST : PRO_GATE_43_LAST) && gate_row_on();
+           !pro_gate_43_rate(*PRO_MOV_PIX_MODE_PTR == PRO_MOV_PIX_FULL, value) && gate_row_on();
 }
 
 /* Native movie/Q rows and direct extension rows name the same requests.
@@ -3448,6 +3471,12 @@ MENU_STORE(uint16_t disp_grp, uint32_t item_val) {
         } else if (prepare_option(idx, item_val)) {
             uint32_t saved = idx == PRO_MENU_ASYNC_CLARITY && item_val ? CLARITY_AHEAD_SAVED : item_val;
             __atomic_store_n(&g_pro_menu_state.values[idx], (uint8_t)saved, __ATOMIC_RELEASE);
+#ifdef PRO_LIVE_CROP
+            if (idx == PRO_MENU_PRO_FN_SHORTCUTS) {
+                extern volatile uint8_t pro_crop_level;
+                pro_crop_level = 0;
+            }
+#endif
             /* One shutter lock at a time. */
             if (item_val && (idx == PRO_MENU_SHUTTER_ANGLE || idx == PRO_MENU_SYNCHRO_SCAN))
                 __atomic_store_n(&g_pro_menu_state.values[idx ^ PRO_MENU_SHUTTER_ANGLE ^ PRO_MENU_SYNCHRO_SCAN], 0u,

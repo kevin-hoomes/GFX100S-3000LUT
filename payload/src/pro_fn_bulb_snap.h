@@ -60,7 +60,8 @@ enum {
     PRO_SCR_MENU_SCREENSHOT_FN = 1u, /* Bind Fn1 (slot 1) -> Screenshot to A:\SCR_XXXX.BMP */
     PRO_SCR_MENU_THEME         = 2u,
     PRO_SCR_MENU_STARLIGHT     = 3u,
-    PRO_SCR_MENU_SURROUND      = 4u
+    PRO_SCR_MENU_SURROUND      = 4u,
+    PRO_SCR_MENU_LIVE_CROP     = 5u
 };
 
 enum {

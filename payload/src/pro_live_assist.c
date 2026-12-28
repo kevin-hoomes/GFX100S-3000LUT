@@ -213,9 +213,9 @@ static int full_gate_clip(void) {
      * recording (task 32 owner 2 -> 4 while draining, then standby). */
     return RD32(0x02f3bdecu) == 0x02f3bdf0u && RD8(0x02a449f8u) == 2u &&
            RD8(0x02d6a7b4u) == 3u && RD8(0x02fecd64u) == 6u &&
-           RD32(0x0175a938u) == 2880u &&
+           (RD32(0x0175a938u) == 2880u || RD32(0x0175a938u) == 2400u) &&
 #ifdef PRO_MONITOR_43
-           RD32(0x0175a930u) == 2880u && RD32(0x027354b0u) == 16u;
+           (RD32(0x0175a930u) == 2880u || RD32(0x0175a930u) == 2400u) && RD32(0x027354b0u) == 16u;
 #else
            RD32(0x027354b0u) == 20u;
 #endif
@@ -235,7 +235,14 @@ static volatile struct {
 static int monitor_gate_clip(void) {
     if (full_gate_clip()) return 1;
     return RD32(0x02f3bdecu) == 0x02f3bdf0u && RD8(0x02a449f8u) == 2u &&
-           RD8(0x02d6a7b4u) == 3u && RD8(0x02fecd64u) == 6u &&
+           RD8(0x02d6a7b4u) == 3u &&
+#ifdef PRO_GATE_43_60
+           (RD8(0x02fecd64u) == 6u ||
+            ((RD8(0x02fecd64u) == 3u || RD8(0x02fecd64u) == 4u) &&
+             RD32(0x0236df48u) == 0xe3a00019u)) &&
+#else
+           RD8(0x02fecd64u) == 6u &&
+#endif
            RD32(0x0175a638u) == 2880u && RD32(0x0175a938u) == 2160u &&
            RD32(0x027354b0u) == 22u &&
            RD32(0x0175a630u) == 2880u && RD32(0x0175a930u) == 2160u;
@@ -573,7 +580,7 @@ static u32 monitor_evf_swap_sample(u32 p) {
 static __attribute__((used, noinline)) void monitor_evf_chroma(void) {
     /* Mode 4 submits the sensor/ISP output directly. Do not scan or
      * write the queued frame, even while the recorder is draining. */
-    if (RD32(0x0175a930u) == 2880u || RD32(0x0175a930u) == 2160u) return;
+    if (RD32(0x0175a930u) == 2880u || RD32(0x0175a930u) == 2400u || RD32(0x0175a930u) == 2160u) return;
     if (!live() || !monitor_gate_clip() || !monitor_route() ||
         RD32(LV_BASE + 0x110) != 2u || RD32(0x0005b624u) != 0x00120000u) return;
     u32 index = RD16(LV_BASE + 0x2c7a);
@@ -1364,7 +1371,12 @@ static int monitor_standby_43(void) {
     u32 owner = RD8(0x02a449f8u);
     return owner != 2u && owner != 4u && RD8(0x01c97eb8u) == 44u &&
            RD8(0x01c97eb8u + 0x6cu) == 8u && RD8(0x01c97eb8u + 0x70u) == 2u &&
-           ((row == 0x20u && rate <= 1u) || (row == 0x21u && rate <= 3u));
+#ifdef PRO_GATE_43_60
+           ((row == 0x20u && (rate <= 1u || rate == 4u || rate == 5u)) ||
+            ((row == 0x21u || row == 0x22u) && (rate <= 3u || rate == 5u)));
+#else
+           ((row == 0x20u && rate <= 1u) || ((row == 0x21u || row == 0x22u) && rate <= 3u));
+#endif
 }
 
 static MONITOR_SLOT void monitor_wave_sample(void) {

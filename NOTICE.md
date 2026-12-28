@@ -17,6 +17,11 @@ Version 0.1.0 was published on 19 December 2026 with a GPL-3.0 label and without
 
 ## Code adapted from other projects
 
+### LiveCrop T7.1
+
+[Zane0227/GFX100S-LiveCrop](https://github.com/Zane0227/GFX100S-LiveCrop/tree/0f626e8863fdf2b4565fcbb6fdba3de6b1ab265b/src), GPL-2.0-only, based on the digital crop work in [xlxsui/gfx100s-firmware](https://github.com/xlxsui/gfx100s-firmware/tree/a9fa3772e30668c536f64504c5a808e003097703/src/digital_crop).
+On 28 December 2026 `live.S`, `crop_rsz_t7.S` and `jpeg_profiles.S` were adapted in `payload/src/pro_live_crop.S` and `packer/live_crop.py` for FWUP0026 addresses, A/B dispatch, a RAM-only Fn1 shortcut, L-only per-shot sizing and a common JPEG lookup hook. No upstream boot image, guide-setting writes, OSD replacement or postview hook is included.
+
 ### fujimod
 
 [justjake/fujimod](https://github.com/justjake/fujimod), also at [openfugaku/openfugaku-tools](https://github.com/openfugaku/openfugaku-tools). GPL-2.0-only. Compared with commit `21037a1da` of 16 December 2026.
@@ -88,7 +93,9 @@ fujimod's fast card read follows the read plan of [xt3-cfw](https://github.com/j
 
 ## What is not included
 
-There is no camera firmware image here. You supply your own official `FWUP0026.DAT`. Menu text and tables are read from it while you build. The finished `ffboot.bin` and `ffinit.bin` contain parts of that firmware, which this licence cannot cover. Do not share them.
+You supply your own official `FWUP0026.DAT` when you build. Menu text and tables are read from it while you build. The finished `ffboot.bin` and `ffinit.bin` contain parts of that firmware, which this licence cannot cover.
+
+The `SD` folder holds one prebuilt pair of those files for personal, non-commercial testing, with the disclaimer and non-commercial notice in [SD/README.md](SD/README.md). Those two files are unofficial, come with no warranty, and must not be sold or bundled into a paid product or service.
 
 This repository includes no trained model. The model files are separate files on the release page.
 

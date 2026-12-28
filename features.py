@@ -54,7 +54,7 @@ DISPATCH_A_ADDR = 0x0089_9000
 DISPATCH_B_ADDR = 0x0089_9400
 AB_HEADER_ADDR = 0x0089_9900
 ICON_DESCS_ADDR = 0x0089_9C00
-ICON_DESCS_SIZE = 0x0200
+ICON_DESCS_SIZE = 0x0220
 SHARED_STATE_ADDR = 0x0089_A000
 SHARED_STATE_LIMIT = 0x0089_F000
 IMMUTABLE_ADDR = 0x0089_F000
@@ -1410,7 +1410,7 @@ CLARITY_PROBE_HOOK = HookSpec("clarity_probe", "stills", "branch", 0x022A1700, 0
 # Standard hook table (matches verified GFX100S 2.13 RAM opcodes verbatim).
 # 2.13 UI classification sites preceding the hooked icon accessors. The actual
 # stock table still stops at F83 with the special F84 entry stored separately.
-UI_ICON_LAST = 0xFA5
+UI_ICON_LAST = 0xFA7
 _UI_ICON_R3 = (0x03BF3200, 0x03BF504C, 0x03BF538C, 0x03BF55F4, 0x03BF5D54,
                0x03FCCBDC, 0x03FCCC64, 0x03FD1C04, 0x03FD1CF4)
 

@@ -35,6 +35,11 @@ static uint32_t uhd_now(void) {
 }
 
 static uint32_t record60(void) {
+#ifdef PRO_GATE_43_60
+    /* The experimental 2.9K 59.94p mode uses the same frame handoff. */
+    if (R32(0x0236df48u) == 0xe3a00019u)
+        return uhd_now() && R8(POOL + 0x5bc) == 1u;
+#endif
     return s_active == PRO_GATE_TABLE_UHD60 && uhd_now() && R8(POOL + 0x5bc) == 1u;
 }
 
@@ -85,6 +90,16 @@ static uint32_t rows(uint32_t set, uint32_t write) {
             ticks = geom == 9u ? 11u : 12u;
         }
         uint32_t req = REQ + m * 12u, front = FRONT + m * 12u;
+#ifdef PRO_GATE_43_60
+        /* The 4:3 experimental table owns the fast frontend while it is loaded. */
+        if (!set && !write && R32(0x0236df48u) == 0xe3a00019u) {
+            if (!table_word(req, 0x030001u | (geom << 8), 0) ||
+                !table_word(req + 4, (i < 8 ? 0xa006u : 0xb006u) | (12u << 16), 0) ||
+                !table_word(front + 4, 0x100u, 0) ||
+                !table_word(front + 8, 1u, 0)) return 0;
+            continue;
+        }
+#endif
         if (!table_word(req, 0x030001u | (geom << 8), write) ||
             !table_word(req + 4, (i < 8 ? 0xa006u : 0xb006u) | (ticks << 16), write) ||
             !table_word(front + 4, set ? 0x40u : 0x100u, write) ||

@@ -207,8 +207,8 @@ static inline uint32_t fuji_stock_log(void) {
 #define PRO_RAW_BIT_VAL_COUNT       3u
 #define PRO_RAW_BIT_VAL_LAST        (PRO_RAW_BIT_VAL_BASE + PRO_RAW_BIT_VAL_COUNT - 1u)
 #define PRO_TOUCH_SET_VAL           0x0020u  /* Under dgrp=0x571: TOUCH IN MENUS */
-#define PRO_MOV_PIX_VAL_BASE        0x0020u  /* Under dgrp=0x406: 0x20=4K 4:3 OG, 0x21=2.9K 4:3, 0x22=4K 1:1 CROP */
-#define PRO_MOV_PIX_VAL_COUNT       3u
+#define PRO_MOV_PIX_VAL_BASE        0x0020u  /* Under dgrp=0x406: 0x20=4K 4:3, 0x21=2.9K 4:3, 0x22=3.2K 4:3, 0x23=4K 1:1 CROP */
+#define PRO_MOV_PIX_VAL_COUNT       4u
 #define PRO_MOV_PIX_VAL_LAST        (PRO_MOV_PIX_VAL_BASE + PRO_MOV_PIX_VAL_COUNT - 1u)
 #define PRO_MOV_FPS_VAL_BASE        0x0020u  /* Under dgrp=0x408: 0x20=75P (FHD), 0x21=120P (720P) */
 #define PRO_MOV_FPS_VAL_COUNT       2u

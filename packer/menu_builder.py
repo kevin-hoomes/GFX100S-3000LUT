@@ -80,7 +80,7 @@ PRO_RAW_BIT_VAL_BASE = 0x0020
 PRO_RAW_BIT_VAL_COUNT = 3
 PRO_TOUCH_SET_VAL = 0x0020
 PRO_MOV_PIX_VAL_BASE = 0x0020
-PRO_MOV_PIX_VAL_COUNT = 3
+PRO_MOV_PIX_VAL_COUNT = 4
 PRO_MOV_FPS_VAL_BASE = 0x0020
 PRO_MOV_FPS_VAL_COUNT = 2
 PRO_MOV_BR_VAL_BASE = 0x0020
@@ -735,6 +735,7 @@ def build_menu_arena(
     has_cube: bool = False,
     has_flog: bool = False,
     feature_tests: bool = False,
+    gate_43_60: bool = False,
 ) -> MenuBuildResult:
     """
     Build menu_arena.bin, shared_state.bin, and the MenuTable header patch words
@@ -1132,13 +1133,14 @@ def build_menu_arena(
             elif p_idx in (PARENT_MOV_PIXEL, PARENT_MOV_PIXEL_Q, PARENT_MOV_FPS,
                            PARENT_MOV_FPS_Q, PARENT_MOV_BITRATE, PARENT_MOV_BITRATE_Q):
                 if p_idx in (PARENT_MOV_PIXEL, PARENT_MOV_PIXEL_Q):
-                    # The third (1:1 crop) mode needs a verified S4 path.
-                    choices, first = k_mov_pix_opts[:2], PRO_MOV_PIX_VAL_BASE
+                    # The 1:1 crop stays hidden. 3200 x 2400 is the experimental 59.94p size.
+                    choices = k_mov_pix_opts[:3] if gate_43_60 else k_mov_pix_opts[:2]
+                    first = PRO_MOV_PIX_VAL_BASE
                 elif p_idx in (PARENT_MOV_FPS, PARENT_MOV_FPS_Q):
                     choices, first = k_mov_fps_opts, PRO_MOV_FPS_VAL_BASE
                 else:
                     choices, first = k_mov_br_opts, PRO_MOV_BR_VAL_BASE
-                needs = (("open_gate_full", "open_gate") if p_idx in (PARENT_MOV_PIXEL, PARENT_MOV_PIXEL_Q)
+                needs = (("open_gate_full", "open_gate", "open_gate") if p_idx in (PARENT_MOV_PIXEL, PARENT_MOV_PIXEL_Q)
                          else ("fhd75", None) if p_idx in (PARENT_MOV_FPS, PARENT_MOV_FPS_Q) else ("cinema",) * 9)
                 for k, (detail, rail, badge, tile) in enumerate(choices):
                     if needs[k] is None or enabled_features is not None and needs[k] not in enabled_features:

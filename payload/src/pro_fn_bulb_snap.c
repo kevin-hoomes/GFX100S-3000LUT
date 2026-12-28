@@ -1759,7 +1759,14 @@ u32 gfx_pro_fn_tramp_eval_state(
  * edits and slot changes authoritative without maintaining a second state. */
 static u32 fn1_handle(u32 slot, u32 (*screenshot)(void)) {
     if (slot != PRO_FN_SCREENSHOT_DEFAULT_SLOT) return 0u;
-    u32 action = fn1_action(gfx_pro_native_menus_get_val(PRO_MENU_PRO_FN_SHORTCUTS), slot);
+    u32 choice = gfx_pro_native_menus_get_val(PRO_MENU_PRO_FN_SHORTCUTS);
+#ifdef PRO_LIVE_CROP
+    if (choice == PRO_SCR_MENU_LIVE_CROP) {
+        extern u32 pro_crop_cycle(void);
+        return pro_crop_cycle();
+    }
+#endif
+    u32 action = fn1_action(choice, slot);
     u32 id;
     switch (action) {
         case PRO_FN_ID_SCREENSHOT:

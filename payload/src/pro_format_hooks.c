@@ -222,7 +222,7 @@ PRO_FMT_NO_NEON static uint32_t fmt_get_open_gate_mode(void) {
         uint8_t pix = __atomic_load_n((const volatile uint8_t *)(uintptr_t)PRO_FMT_TAIL_MOV_PIX_MODE_ADDR, __ATOMIC_ACQUIRE);
         if (pix == 0x20u) return PRO_FMT_OG_4K_3840x2880;
         if (pix == 0x21u) return PRO_FMT_OG_29K_2880x2160;
-        if (pix == 0x22u) return PRO_FMT_OG_4K_CROP_1TO1;
+        if (pix == 0x23u) return PRO_FMT_OG_4K_CROP_1TO1;
     }
 #endif
     if (gfx_pro_native_menus_get_val) {
