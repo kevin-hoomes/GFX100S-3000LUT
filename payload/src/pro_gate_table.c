@@ -98,16 +98,10 @@ static uint32_t chosen(const uint8_t *b) {
     }
 #endif
     if (R8(TAIL) == ROW) {
-#ifdef PRO_GATE_43_60
-        if (b[0x6c] == 8 && rate == 5u) return PRO_GATE_TABLE_43_60;
-#endif
-        return b[0x6c] == 8 && rate <= PRO_GATE_43_LAST ? PRO_GATE_TABLE_43 : PRO_GATE_TABLE_STOCK;
+        /* 2880 x 2160 is closed. A leftover row counts as stock. */
+        return PRO_GATE_TABLE_STOCK;
     }
     if (R8(TAIL) == ROW_FULL) {
-#ifdef PRO_GATE_43_60
-        if (b[0x6c] == 8 && rate == 5u) return PRO_GATE_TABLE_FULL;
-        if (b[0x6c] == 8 && rate == 4u) return PRO_GATE_TABLE_FULL_45;
-#endif
         return b[0x6c] == 8 && rate <= PRO_GATE_FULL_LAST ? PRO_GATE_TABLE_FULL : PRO_GATE_TABLE_STOCK;
     }
 #ifdef PRO_GATE_43_60
@@ -123,17 +117,10 @@ static uint32_t chosen(const uint8_t *b) {
 
 /* Sizes this build was made with. The others are never loaded, whatever a saved byte says. */
 enum { BUILT = 1u << PRO_GATE_TABLE_STOCK
-#ifdef PRO_OPEN_GATE
-    | 1u << PRO_GATE_TABLE_43
-#endif
-#ifdef PRO_GATE_43_60
-    | 1u << PRO_GATE_TABLE_43_60
-#endif
 #ifdef PRO_OPEN_GATE_FULL
     | 1u << PRO_GATE_TABLE_FULL
 #endif
 #ifdef PRO_GATE_43_60
-    | 1u << PRO_GATE_TABLE_FULL_45
     | 1u << PRO_GATE_TABLE_32K | 1u << PRO_GATE_TABLE_32K_60
 #endif
 #ifdef PRO_FHD75
@@ -157,11 +144,6 @@ uint32_t pro_gate_for_pool(uint32_t mode) {
         return mode == 3u || mode == 4u ? want : PRO_GATE_TABLE_STOCK;
 #endif
 #ifdef PRO_GATE_43_60
-    /* Keep the pools that stock uses for size 8 at high frame rates. */
-    if (want == PRO_GATE_TABLE_43_60)
-        return mode == 3u || mode == 4u ? want : PRO_GATE_TABLE_STOCK;
-#endif
-#ifdef PRO_GATE_43_60
     if (pro_gate_is_32k(want))
         return mode == 6u ? want : PRO_GATE_TABLE_STOCK;
 #endif
@@ -177,78 +159,14 @@ static uint32_t is_uhd(uint32_t set) {
 #ifdef PRO_GATE_43_60
 enum { FAST43_BIT = 1u << 31 };
 
-/* 39.99 fps: 72 MHz / 798 clocks / 2256 lines. The 50p movie rows, the
- * recorder count and the MVE rate follow 40 fps only while this set
- * is loaded. Aspect 2 is the row the 4:3 encoder lookup uses. */
-static const Word k_rate45[] __attribute__((section(".rodata.pro_room.gate_45"))) = {
-    {0x0283dcf0u, 1504u, 2256u},
-    {0x0283dcf4u, 1504u, 2256u},
-    {0x0283dd00u, 1504u, 2256u},
-    {0x0283dd04u, 59990u, 40000u},
-    {0x0233b578u, 0xe3a01832u, 0xe3a01828u}, /* MVE 50 -> 40 */
-    {0x0233cf1cu, 0xe3a00032u, 0xe3a00028u}, /* recorder pictures 50 -> 40 */
-    {0x028dd120u, 0x13880001u, 0x0fa00001u},
-    {0x028dd144u, 0x0000c350u, 0x00009c40u},
-    {0x028dd148u, 0x0000c350u, 0x00009c40u},
-    {0x028dd150u, 0x00000032u, 0x00000028u},
-    {0x028dd160u, 0x13880002u, 0x0fa00002u},
-    {0x028dd184u, 0x0000c350u, 0x00009c40u},
-    {0x028dd188u, 0x0000c350u, 0x00009c40u},
-    {0x028dd190u, 0x00000032u, 0x00000028u},
-    {0x028dd1a0u, 0x13880003u, 0x0fa00003u},
-    {0x028dd1c4u, 0x0000c350u, 0x00009c40u},
-    {0x028dd1c8u, 0x0000c350u, 0x00009c40u},
-    {0x028dd1d0u, 0x00000032u, 0x00000028u},
-};
-enum { RATE45_N = sizeof k_rate45 / sizeof k_rate45[0] };
-/* Settings frame-rate row for stock 50p, in the packed menu arena.
- * The four unused words after the detail hold the 40P text while it is shown. */
-enum { RATE45_PROP = 0x00873cb8u, RATE45_TEXT = RATE45_PROP + 16u };
-
-static uint32_t rate45_timing(uint32_t address, uint32_t value) {
-    return (address == 0x0283dcf0u || address == 0x0283dcf4u || address == 0x0283dd00u) ? value == 2256u
-         : address == 0x0283dd04u && value == 40000u;
-}
-
-static void rate45_write(uint32_t address, uint32_t value) {
+static void gate_write(uint32_t address, uint32_t value) {
     if (R32(address) == value) return;
     *(volatile uint32_t *)(uintptr_t)address = value;
     __asm__ volatile("dmb sy\n mcr p15, 0, %0, c7, c10, 1" : : "r"(address) : "memory");
 }
 
-static __attribute__((noinline, section(".text.pro_room.gate_45"))) void rate45_apply(uint32_t on) {
-    for (unsigned i = 0; i < RATE45_N; ++i) {
-        const uint32_t *w = k_rate45[i];
-        /* Leaving 40p for 59.94p has already written the 59.94 timing. */
-        if (!on && R32(w[0]) != w[2]) continue;
-        rate45_write(w[0], on ? w[2] : w[1]);
-    }
-}
-
-/* The redirected frame-rate list keeps the stock 50P icons. Point that row
- * at 40P while 3840 x 2880 is selected, including its slower rates. */
-static __attribute__((noinline, section(".text.pro_room.gate_45"))) void rate45_label(uint32_t on) {
-    uint32_t rail = R32(RATE45_PROP + 4u);
-    if (R32(RATE45_PROP) != 0x981u) return;
-    if (on) {
-        if (rail != 0xff000b0bu && rail != RATE45_TEXT) return;
-        rate45_write(RATE45_TEXT, 0x00503034u); /* "40P" */
-        rate45_write(RATE45_PROP + 4u, RATE45_TEXT);
-        rate45_write(RATE45_PROP + 8u, RATE45_TEXT);
-        rate45_write(RATE45_PROP + 12u, RATE45_TEXT);
-    } else if (rail == RATE45_TEXT) {
-        rate45_write(RATE45_PROP + 4u, 0xff000b0bu);
-        rate45_write(RATE45_PROP + 8u, 0xff000b0cu);
-        rate45_write(RATE45_PROP + 12u, 0x983u);
-        rate45_write(RATE45_TEXT, 0u);
-    }
-}
-
 static uint32_t fast43_wanted(uint32_t set) {
-    return set == PRO_GATE_TABLE_43_60 || set == PRO_GATE_TABLE_FULL_45 ||
-           set == PRO_GATE_TABLE_32K_60 ||
-           (set == PRO_GATE_TABLE_FULL &&
-            pro_movie_rate((const uint8_t *)(uintptr_t)PRO_GATE_BLOCK) == 5u);
+    return set == PRO_GATE_TABLE_32K_60;
 }
 
 /* 3200 and 2400 replace the 4:3 size words after the FULL pool is in place.
@@ -265,8 +183,8 @@ static __attribute__((noinline, section(".text.pro_room.gate_45"))) void size32_
     static const uint32_t stock[] = {0u, 3840u, 0u, 2160u};
     for (unsigned i = 0; i < 4u; ++i) {
         uint32_t want = i < 2u ? 3200u : 2400u, value = R32(addr[i]);
-        if (on) rate45_write(addr[i], want);
-        else if (value == want) rate45_write(addr[i], stock[i]);
+        if (on) gate_write(addr[i], want);
+        else if (value == want) gate_write(addr[i], stock[i]);
     }
 }
 
@@ -416,7 +334,7 @@ static uint32_t runs_on(uint32_t hfr) {
 #ifdef PRO_GATE_43_60
             /* The 2880-wide run is off while 3200 x 2400 is loaded. */
             old += v == w[1] || (r == 0u && size32_value(w[0], v));
-            new += v == ACTIVE(r, w, on | fast) || rate45_timing(w[0], v) ||
+            new += v == ACTIVE(r, w, on | fast) ||
                    (r != 0u && size32_value(w[0], v));
 #else
             old += v == w[1];
@@ -432,7 +350,7 @@ static uint32_t runs_on(uint32_t hfr) {
 static uint32_t runs_of(uint32_t set) {
     uint32_t on = 0;
 #ifdef PRO_GATE_43_60
-    if (set == PRO_GATE_TABLE_FULL_45 || pro_gate_is_32k(set)) set = PRO_GATE_TABLE_FULL;
+    if (pro_gate_is_32k(set)) set = PRO_GATE_TABLE_FULL;
 #endif
     for (unsigned r = 0; r < RUNS; ++r) on |= (k_runs[r].sets >> set & 1u) << r;
     return on;
@@ -455,17 +373,11 @@ uint32_t pro_gate_table_loaded(void) {
             return s;
         }
 #ifdef PRO_GATE_43_60
-    if (on == runs_of(PRO_GATE_TABLE_43_60)) return PRO_GATE_TABLE_43_60;
-    /* 3840 x 2880 at 59.94p keeps the FULL runs and adds the request 208
-     * ticks. The 2880 x 2160 size words stay at their stock values. */
+    /* 3200 x 2400 at 59.94p keeps the FULL runs and adds the request 208 ticks. */
     if (R32(0x0236df48u) == 0xe3a00019u &&
-        on == (runs_of(PRO_GATE_TABLE_FULL) | (1u << FAST43_RUN))) {
-        if (R32(SIZE32_W1) == 3200u && R32(SIZE32_H0) == 2400u && R32(0x0283dcf0u) == 1504u)
-            return PRO_GATE_TABLE_32K_60;
-        if (R32(0x0283dcf0u) == 2256u && R32(0x0233cf1cu) == 0xe3a00028u)
-            return PRO_GATE_TABLE_FULL_45;
-        if (R32(0x0283dcf0u) == 1504u) return PRO_GATE_TABLE_FULL;
-    }
+        on == (runs_of(PRO_GATE_TABLE_FULL) | (1u << FAST43_RUN)) &&
+        R32(SIZE32_W1) == 3200u && R32(SIZE32_H0) == 2400u && R32(0x0283dcf0u) == 1504u)
+        return PRO_GATE_TABLE_32K_60;
 #endif
     return PRO_GATE_TABLE_MIXED;
 }
@@ -511,10 +423,6 @@ static void store(uint32_t set) {
             __asm__ volatile("dmb sy\n mcr p15, 0, %0, c7, c10, 1" : : "r"(w[0]) : "memory");
         }
     }
-    /* 40p retimes the request 208 frame after the 59.94p words are in place.
-     * The menu label follows the 3840 x 2880 row, not only the 40p rate. */
-    rate45_apply(set == PRO_GATE_TABLE_FULL_45);
-    rate45_label(pro_gate_is_full(set));
     size32_apply(pro_gate_is_32k(set));
 #endif
     __asm__ volatile("dsb sy\n mcr p15, 0, %1, c3, c0, 0\n isb\n msr cpsr_c, %0\n"
@@ -553,7 +461,6 @@ uint32_t pro_gate_table_set(uint32_t want) {
 #ifdef PRO_GATE_43_60
             if ((have == PRO_GATE_TABLE_43_60 || pro_gate_uses_full_pool(have)) &&
                 r == SHARED_RUN && v == fast43_value(w, pro_gate_uses_full_pool(have))) continue;
-            if (have == PRO_GATE_TABLE_FULL_45 && rate45_timing(w[0], v)) continue;
             if (pro_gate_is_32k(have) && size32_value(w[0], v)) continue;
 #endif
             if (v != w[1] && v != w[2] && !(pro_gate_uses_full_pool(have) && w[3] && v == w[3])) {
@@ -647,13 +554,11 @@ uint32_t pro_gate_rec_start(void) {
 }
 
 /* 0x0232C430 chooses pool 3 or 4 for size 8 at 50p and 59.94p.
- * 3840 x 2880 needs the 4:3 pool, whose output slots hold 2940 lines.
- * 40p stands on stored rate 5, the stock 50p code. UHD 50p keeps tail 0. */
+ * 3200 x 2400 at 59.94p needs the 4:3 pool, whose output slots hold 2940 lines.
+ * UHD 50p keeps tail 0. */
 uint32_t pro_gate_hfr_pool(uint32_t pick3) {
 #ifdef PRO_GATE_43_60
-    if (R8(0x01b1e245u) == 8u &&
-        ((R8(TAIL) == ROW_FULL && (R8(0x01b1e24eu) == 6u || R8(0x01b1e24eu) == 5u)) ||
-         (R8(TAIL) == ROW_32K && R8(0x01b1e24eu) == 6u))) return 6u;
+    if (R8(0x01b1e245u) == 8u && R8(TAIL) == ROW_32K && R8(0x01b1e24eu) == 6u) return 6u;
 #endif
     return pick3 ? 3u : 4u;
 }

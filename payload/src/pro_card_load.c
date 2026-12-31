@@ -2,7 +2,16 @@
  * See pro_card_load.h. No power or sleep code here: the loader looks at stock's mode bytes between two steps. */
 #include "pro_card_load.h"
 #include "pro_hw_lut_rawconv.h"
+#include "pro_look_cfg.h"
 #include "pro_room.h"
+
+extern uint32_t gfx_pro_native_menus_get_val(uint32_t menu_id) __attribute__((weak));
+extern uint32_t gfx_pro_lut_opacity_pct(void) __attribute__((weak));
+extern void gfx_pro_look_restore(uint32_t lut, uint32_t folder, uint32_t opacity,
+                                 uint32_t tfn3_folder, uint32_t tfn3_file) __attribute__((weak));
+extern void gfx_pro_look_file_slot(uint32_t slot) __attribute__((weak));
+extern void gfx_pro_curve_export(uint8_t n[4], uint8_t pt[4][16][2]) __attribute__((weak));
+extern uint32_t gfx_pro_curve_import(const uint8_t n[4], const uint8_t pt[4][16][2]) __attribute__((weak));
 
 #ifdef PRO_CARD_FILES
 const uint32_t g_pro_card_reader = 1u;
@@ -21,6 +30,8 @@ const uint32_t g_pro_card_reader = 1u;
 #define FS_SEEK       ((void (*)(void (*)(int32_t, uint32_t), uint32_t, uint64_t, uint32_t))0x012B33D8u)
 #define FS_FIND_FIRST ((void (*)(uint32_t, void (*)(int32_t), void *, const char *, const char *))0x012B36E0u)
 #define FS_FIND_NEXT  ((void (*)(uint32_t, void (*)(int32_t), void *))0x012B373Cu)
+#define FS_WRITE      ((void (*)(void (*)(int32_t, uint32_t), uint32_t, uint32_t, const void *))0x012B3258u)
+#define FS_DELETE     ((void (*)(void (*)(int32_t), const char *))0x012B348Cu)
 #define MSG_SEND      ((int32_t (*)(uint32_t, const void *))0x012B6C9Cu)                /* never waits */
 #define MSG_RECEIVE   ((int32_t (*)(uint32_t, void *, uint32_t))0x012B6EE8u)
 #define UI_COMMIT     ((void (*)(uint32_t, uint32_t))0x0215DEBCu)                       /* what stock's menu calls */
@@ -50,7 +61,7 @@ typedef struct {
     uint32_t group, value, asked, where;
     char path[56];                                          /* LT64\ and a leaf of up to 47 characters */
 } Ask;
-static Ask s_ask[PRO_CARD_KINDS];
+static Ask s_ask[PRO_CARD_KINDS] PRO_ROOM_SCRATCH;
 _Static_assert(sizeof(Ask) == 92u, "Ask grew: replay_card_load.py uses this size");
 
 /* UI task only. */
@@ -74,13 +85,62 @@ static _Alignas(64) uint8_t s_piece[PIECE], s_entry[192];
 enum { LUT_WORDS = PRO_HWLUT_NODE_COUNT * 4u };
 static _Alignas(64) uint16_t s_lut_a[LUT_WORDS];
 PRO_ROOM_BSS static uint16_t s_lut_b[LUT_WORDS];               /* one here and one in the room: 32 KB each */
-static uint16_t *spare_lut(void) { return gfx_pro_hwlut_card_lut() == s_lut_a ? s_lut_b : s_lut_a; }
+static uint16_t *s_lut_raw;                                  /* the loaded table, before opacity */
+PRO_ROOM_BSS static uint16_t s_lut_mix[LUT_WORDS];           /* the table after opacity, 32 KB */
+static uint16_t *spare_lut(void) { return s_lut_raw == s_lut_a ? s_lut_b : s_lut_a; }
 
-/* Names found in the chosen LT folder. The load-test task writes them; the UI task reads them after s_lut_ready. */
-PRO_ROOM_BSS static char s_lut_leaf[PRO_CARD_LUT_MAX][PRO_CARD_LUT_LEAF];
+static uint32_t lut_opacity(void) {
+    uint32_t pct;
+    if (gfx_pro_lut_opacity_pct) {
+        pct = gfx_pro_lut_opacity_pct();
+        return pct > 100u ? 100u : pct;
+    }
+    pct = gfx_pro_native_menus_get_val ? gfx_pro_native_menus_get_val(1u) : 0u;
+    return pct > 10u ? 0u : 100u - pct * 10u;
+}
+
+static void show_lut(uint16_t *raw) {
+    uint32_t pct = lut_opacity(), i, r, g, b;
+    s_lut_raw = raw;
+    if (!raw || pct >= 100u) {
+        gfx_pro_hwlut_set_card_lut(raw);
+        return;
+    }
+    for (b = 0u; b < 16u; b++) {
+        uint16_t bv = (uint16_t)(b * 273u);
+        for (g = 0u; g < 16u; g++) {
+            uint16_t gv = (uint16_t)(g * 273u);
+            for (r = 0u; r < 16u; r++) {
+                uint16_t id[3] = { (uint16_t)(r * 273u), gv, bv };
+                i = (r + (g << 4) + (b << 8)) << 2;
+                for (uint32_t c = 0u; c < 3u; c++) {
+                    int32_t v = (int32_t)id[c] + ((int32_t)raw[i + c] - (int32_t)id[c]) * (int32_t)pct / 100;
+                    if (v < 0) v = 0;
+                    if (v > 4095) v = 4095;
+                    s_lut_mix[i + c] = (uint16_t)v;
+                }
+                s_lut_mix[i + 3u] = 0u;
+            }
+        }
+    }
+    pro_hwlut_dcache_clean_range(s_lut_mix, sizeof s_lut_mix, 0);
+    gfx_pro_hwlut_set_card_lut(s_lut_mix);
+}
+
+void pro_card_lut_show(void) { show_lut(s_lut_raw); }
+void pro_card_lut_clear(void) { show_lut(0); }
+
+/* Names found in the chosen LT folder. The load-test task writes them; the UI task reads them after s_lut_ready.
+ * One copy for both slots: the room is full, and these names come from the card. */
+PRO_ROOM_SCRATCH static char s_lut_leaf[PRO_CARD_LUT_MAX][PRO_CARD_LUT_LEAF];
 static uint8_t s_lut_count;
 static volatile uint8_t s_lut_ready, s_lut_scan_want, s_lut_scanning, s_lut_folder; /* 0 is LT1 */
 static volatile uint8_t s_boot_want, s_boot_done, s_boot_slot; /* slot + 1 after the start-up file is in memory */
+static volatile uint8_t s_cfg_ready, s_cfg_dirty, s_cfg_save, s_cfg_hold = 1u;
+static char s_cfg_file[PRO_LOOK_LEAF];
+static uint8_t s_io_write;
+static volatile uint8_t s_tfn_want, s_tfn_done, s_tfn_folder, s_tfn_slot; /* swipe load: 1 done, 2 failed */
+static uint16_t *s_pending_lut;                             /* filled by the loader, published later by the UI task */
 extern uint32_t gfx_pro_native_menus_get_val(uint32_t menu_id) __attribute__((weak));
 
 static uint32_t ms(void) { return TICKS * 10u; }
@@ -145,7 +205,7 @@ static uint32_t ready(uint32_t drive) { return FS_MOUNTED(drive) == 4u && pro_sd
  * any more. A handle is never kept: stock numbers them from the start again after every mount.
  * Stock drops a call without a word when the 48 places of the card task's queue are full. Then no answer comes, and
  * nothing of ours uses the card again before a restart. */
-enum { OPEN, SEEK, READ, CLOSE, FIND };
+enum { OPEN, SEEK, READ, CLOSE, FIND, WRITE, DELETE };
 
 static void finish(uint32_t closed) {                       /* closed 0: the file may stay open, so no other one of ours */
     if (closed) CARD_GIVE(); else CARD_STUCK = 1u;
@@ -163,6 +223,9 @@ static void next(int32_t status, uint32_t value) {          /* card task */
     } else if (step == READ) {
         s_io.status = status == AT_END ? 0 : status;
         s_io.count = status ? 0u : value;
+    } else if (step == WRITE) {
+        s_io.status = status;
+        s_io.count = status ? 0u : value;
     } else if (step == CLOSE) {
         if (status) s_io.status = status;
         finish(!status || !ready(s_io.drive));
@@ -170,14 +233,22 @@ static void next(int32_t status, uint32_t value) {          /* card task */
     }
     /* The card is gone. The next mount clears all its open files. */
     if (!ready(s_io.drive)) { s_io.status = -1; finish(1u); return; }
-    if (step < READ && !status && !s_io.given_up && !stop()) {
-        if (step == OPEN && s_io.offset) {
+    if (step == OPEN && !status && !s_io.given_up && !stop()) {
+        if (s_io_write) {
+            s_io.step = WRITE;
+            FS_WRITE(next, s_io.file, s_io.len, s_piece);
+        } else if (s_io.offset) {
             s_io.step = SEEK;
             FS_SEEK(next, s_io.file, s_io.offset, 0u);      /* from the start */
         } else {
             s_io.step = READ;
             FS_READ(next, s_io.file, s_io.len, s_piece);
         }
+        return;
+    }
+    if (step == SEEK && !status && !s_io.given_up && !stop()) {
+        s_io.step = READ;
+        FS_READ(next, s_io.file, s_io.len, s_piece);
         return;
     }
     s_io.step = CLOSE;
@@ -226,9 +297,27 @@ static int32_t claim(uint32_t drive) {
 }
 
 /* The number of bytes, less than `len` only at the end of the file. */
+static uint32_t fs_open_write(const char *path) {
+#ifdef PRO_CARD_SIM
+    return FS_OPEN(next, path, 3u);
+#else
+    /* Stock's wrapper treats a write open as a photo and, outside DCIM, clears the last file number. */
+    uint32_t drive = (uint32_t)(uint8_t)path[0], slot, driver, fn;
+    if (drive != 'A' && drive != 'B') return 0u;
+    slot = *(volatile const uint32_t *)(uintptr_t)(0x019D6F9Cu + (drive - 'A') * 4u);
+    if (slot > 1u) return 0u;
+    driver = *(volatile const uint32_t *)(uintptr_t)(0x019D7270u + slot * 4u);
+    if (!driver) return 0u;
+    fn = *(volatile const uint32_t *)(uintptr_t)(driver + 0x64u);
+    if (!fn) return 0u;
+    return ((uint32_t (*)(void (*)(int32_t, uint32_t), const char *, uint32_t))(uintptr_t)fn)(next, path, 3u);
+#endif
+}
+
 static int32_t read_piece(uint32_t drive, uint32_t offset, uint32_t len) {
     int32_t rc = claim(drive);
     if (rc) return rc;
+    s_io_write = 0u;
     pro_hwlut_dcache_clean_inv_range(s_piece, PIECE, 0);
     s_io.drive = drive; s_io.offset = offset; s_io.len = len;
     begin(OPEN);
@@ -458,15 +547,139 @@ static uint32_t take(Ask *a) {
     return 0u;
 }
 
+static void cfg_path(void) {
+    s_path[0] = 'A'; s_path[1] = ':'; s_path[2] = '\\';
+    s_path[3] = 'G'; s_path[4] = 'F'; s_path[5] = 'X'; s_path[6] = 'P';
+    s_path[7] = 'R'; s_path[8] = 'O'; s_path[9] = '.'; s_path[10] = 'C';
+    s_path[11] = 'F'; s_path[12] = 'G'; s_path[13] = 0;
+}
+
+static uint32_t cfg_same(const char *a, const char *b) {
+    uint32_t i = 0u;
+    if (!a || !b) return 0u;
+    for (;; ++i) {
+        unsigned char ca = (unsigned char)a[i], cb = (unsigned char)b[i];
+        if ((ca | 0x20) != (cb | 0x20)) return 0u;
+        if (!ca) return 1u;
+    }
+}
+
+static int32_t cfg_delete(void) {
+    int32_t rc = claim('A');
+    if (rc) return rc;
+    cfg_path();
+    s_io.drive = 'A';
+    begin(DELETE);
+    FS_DELETE(found, s_path);
+    if (!answered()) return PRO_HWLUT_SD_ERR_IO;
+    return 0;                                               /* missing is fine: the next open creates it */
+}
+
+static int32_t cfg_write(void) {
+    int32_t rc = cfg_delete();
+    uint32_t file;
+    if (rc) return rc;
+    rc = claim('A');
+    if (rc) return rc;
+    cfg_path();
+    s_io_write = 1u;
+    pro_hwlut_dcache_clean_range(s_piece, PIECE, 0);
+    s_io.drive = 'A'; s_io.offset = 0u; s_io.len = PRO_LOOK_CFG_BYTES;
+    begin(OPEN);
+    file = fs_open_write(s_path);
+    if (!answered() || !file) { s_io_write = 0u; return PRO_HWLUT_SD_ERR_IO; }
+    s_io_write = 0u;
+    if (s_io.opened == FULL) return PRO_HWLUT_SD_ERR_BUSY;
+    return s_io.status ? PRO_HWLUT_SD_ERR_IO : 0;
+}
+
+static void cfg_fill(ProLookCfg *c) {
+    uint32_t i, slot, file;
+    const char *leaf;
+    pro_look_cfg_defaults(c);
+    if (!gfx_pro_native_menus_get_val) return;
+    c->lut = (uint8_t)gfx_pro_native_menus_get_val(4u);
+    c->folder = (uint8_t)gfx_pro_native_menus_get_val(57u);
+    c->opacity = (uint8_t)(gfx_pro_lut_opacity_pct ? gfx_pro_lut_opacity_pct() : 100u);
+    c->tfn3_folder = (uint8_t)gfx_pro_native_menus_get_val(62u);
+    c->tfn3_file = (uint8_t)gfx_pro_native_menus_get_val(63u);
+    if (c->lut > 2u) c->lut = 2u;
+    if (c->folder >= PRO_CARD_LUT_FOLDERS) c->folder = 0u;
+    if (c->opacity > 100u) c->opacity = 100u;
+    if (c->tfn3_folder >= PRO_CARD_LUT_FOLDERS) c->tfn3_folder = 0u;
+    slot = gfx_pro_native_menus_get_val(56u);
+    leaf = pro_card_lut_leaf(slot);
+    if (!leaf && s_cfg_file[0]) leaf = s_cfg_file;
+    if (leaf) for (i = 0u; leaf[i] && i + 1u < PRO_LOOK_LEAF; ++i) c->file[i] = leaf[i];
+    if (leaf) c->file[i] = 0;
+    if (c->tfn3_file) {
+        file = c->tfn3_file - 1u;
+        leaf = (pro_card_lut_ready() && pro_card_lut_folder() == c->tfn3_folder) ? pro_card_lut_leaf(file) : 0;
+        if (leaf) {
+            for (i = 0u; leaf[i] && i + 1u < PRO_LOOK_LEAF; ++i) c->tfn3_name[i] = leaf[i];
+            c->tfn3_name[i] = 0;
+        }
+    }
+    if (gfx_pro_curve_export) gfx_pro_curve_export(c->n, c->pt);
+}
+
+static int32_t cfg_load(void) {
+    ProLookCfg c;
+    int32_t rc;
+    uint32_t n;
+    if (!ready('A')) return PRO_HWLUT_SD_ERR_NO_CARD;
+    cfg_path();
+    rc = read_piece('A', 0u, PIECE);
+    if (rc == PRO_HWLUT_SD_ERR_NOT_FOUND) return 0;
+    if (rc < 0) return rc;
+    n = (uint32_t)rc;
+    if (!n || !pro_look_cfg_decode((const char *)s_piece, n, &c)) return 0;
+    if (gfx_pro_look_restore) gfx_pro_look_restore(c.lut, c.folder, c.opacity, c.tfn3_folder, c.tfn3_file);
+    if (gfx_pro_curve_import) (void)gfx_pro_curve_import(c.n, c.pt);
+    for (n = 0u; c.file[n] && n + 1u < sizeof s_cfg_file; ++n) s_cfg_file[n] = c.file[n];
+    s_cfg_file[n] = 0;
+    if (c.folder != s_lut_folder) { s_lut_folder = c.folder; s_lut_ready = 0u; s_lut_count = 0u; }
+    return 1;
+}
+
+static void cfg_save(void) {
+    ProLookCfg c;
+    uint32_t n;
+    int32_t rc;
+    if (!s_cfg_dirty || s_cfg_hold || !s_cfg_save) return;
+    if (!allowed() || s_io.busy || !CARD_FREE()) return;
+    cfg_fill(&c);
+    n = pro_look_cfg_encode((char *)s_piece, PIECE, &c);
+    if (!n) { s_cfg_dirty = 0u; s_cfg_save = 0u; return; }
+    s_scan_job = 1u;
+    s_job.kind = PRO_CARD_LUT; s_job.want = 1u; s_job.since = ms();
+    rc = cfg_write();
+    s_scan_job = 0u;
+    if (rc == PRO_HWLUT_SD_ERR_BUSY || rc == PRO_HWLUT_SD_ERR_NO_CARD) return;
+    s_cfg_dirty = 0u;
+    s_cfg_save = 0u;
+}
+
 static void boot_lut(void) {
     static Ask a;
     uint32_t mode, slot;
+    uint16_t *filled;
     int32_t rc;
     if (!gfx_pro_native_menus_get_val) { s_boot_done = 1u; return; }
+    if (s_ask[PRO_CARD_LUT].want || !allowed() || s_io.busy) return;
+    if (!s_cfg_ready) {
+        s_scan_job = 1u;
+        s_job.kind = PRO_CARD_LUT; s_job.want = 1u; s_job.since = ms();
+        rc = cfg_load();
+        s_scan_job = 0u;
+        if (rc == PRO_HWLUT_SD_ERR_BUSY || rc == PRO_HWLUT_SD_ERR_NO_CARD || rc == PRO_HWLUT_SD_ERR_IO) return;
+        s_cfg_ready = 1u;
+        s_cfg_hold = 0u;
+        FENCE();
+    }
     mode = gfx_pro_native_menus_get_val(4u);                /* CUSTOM 3D LUT: 1 display, 2 stills and display */
     if (mode != 1u && mode != 2u) { s_boot_done = 1u; return; }
     if (gfx_pro_hwlut_has_user_cube() || gfx_pro_hwlut_card_lut()) { s_boot_done = 1u; return; }
-    if (s_ask[PRO_CARD_LUT].want || !allowed() || s_io.busy) return;
     {
         uint32_t folder = gfx_pro_native_menus_get_val(57u); /* LUT FOLDER, 0 is LT1 */
         if (folder >= PRO_CARD_LUT_FOLDERS) folder = 0u;
@@ -483,23 +696,70 @@ static void boot_lut(void) {
     }
     if (!s_lut_count) { s_boot_done = 1u; return; }
     slot = gfx_pro_native_menus_get_val(56u);               /* LUT FILE, 0 is the first name */
+    if (s_cfg_file[0]) {
+        uint32_t i, found_name = 0u;
+        for (i = 0u; i < s_lut_count; ++i) if (cfg_same(s_lut_leaf[i], s_cfg_file)) { slot = i; found_name = 1u; break; }
+        if (!found_name) slot = 0u;                         /* saved file gone: first name, as at a fresh start */
+        if (gfx_pro_look_file_slot) gfx_pro_look_file_slot(slot);
+    }
     if (slot >= s_lut_count) slot = 0u;
     (void)lut_fill_path(a.path, slot);
+    filled = spare_lut();
     s_scan_job = 1u;
     s_job.kind = PRO_CARD_LUT; s_job.want = 1u; s_job.since = ms();
     rc = read_ask(&a);
     s_scan_job = 0u;
     if (rc == PRO_HWLUT_SD_ERR_BUSY || rc == PRO_HWLUT_SD_ERR_NO_CARD) return;
     if (!rc && (gfx_pro_native_menus_get_val(4u) == 1u || gfx_pro_native_menus_get_val(4u) == 2u)) {
-        gfx_pro_hwlut_set_card_lut(spare_lut());
+        /* Keep the table unpublished. Attaching it while LCD live view is already drawing is the boot black-screen risk. */
+        s_pending_lut = filled;
+        FENCE();
         s_boot_slot = (uint8_t)(slot + 1u);
     }
     s_boot_done = 1u;
 }
 
+static void tfn_lut(void) {
+    static Ask a;
+    uint16_t *filled;
+    int32_t rc;
+    if (!s_tfn_want || s_tfn_done) return;
+    if (s_ask[PRO_CARD_LUT].want || !allowed() || s_io.busy) return;
+    if (s_lut_folder != s_tfn_folder) {
+        s_lut_folder = s_tfn_folder;
+        s_lut_ready = 0u;
+        s_lut_count = 0u;
+    }
+    if (!s_lut_ready) {
+        s_scan_job = 1u;
+        s_job.kind = PRO_CARD_LUT; s_job.want = 1u; s_job.since = ms();
+        rc = scan_luts();
+        s_scan_job = 0u;
+        if (rc < 0) return;
+        s_lut_ready = 1u;
+        FENCE();
+    }
+    if (s_tfn_slot >= s_lut_count) { s_tfn_done = 2u; s_tfn_want = 0u; return; }
+    (void)lut_fill_path(a.path, s_tfn_slot);
+    filled = spare_lut();
+    s_scan_job = 1u;
+    s_job.kind = PRO_CARD_LUT; s_job.want = 1u; s_job.since = ms();
+    rc = read_ask(&a);
+    s_scan_job = 0u;
+    if (rc == PRO_HWLUT_SD_ERR_BUSY || rc == PRO_HWLUT_SD_ERR_NO_CARD) return;
+    if (!rc) {
+        s_pending_lut = filled;
+        FENCE();
+        s_tfn_done = 1u;
+    } else s_tfn_done = 2u;
+    s_tfn_want = 0u;
+}
+
 static void work(void) {
     static Ask a;                                           /* not on the 3 KB stack */
     if (s_boot_want && !s_boot_done) boot_lut();
+    cfg_save();
+    if (s_tfn_want && !s_tfn_done) tfn_lut();
     if (s_lut_scan_want && !s_lut_scanning) {
         s_lut_scanning = 1u;
         s_scan_job = 1u;
@@ -555,7 +815,10 @@ static uint32_t reason(int32_t rc) {
 uint32_t pro_card_use(uint32_t kind, uint32_t group, uint32_t value, const char *path) {
     Ask *q = &s_ask[kind];
     if (s_using == kind + 1u) {
-        if (kind == PRO_CARD_LUT) gfx_pro_hwlut_set_card_lut(spare_lut());
+        if (kind == PRO_CARD_LUT) {
+            s_pending_lut = 0;
+            show_lut(spare_lut());
+        }
         return 1u;
     }
     q->want = 0u;
@@ -566,6 +829,7 @@ uint32_t pro_card_use(uint32_t kind, uint32_t group, uint32_t value, const char 
     for (; path && path[i] && i + 1u < sizeof q->path; ++i) q->path[i] = path[i];
     for (; i < sizeof q->path; ++i) q->path[i] = 0;
     s_reason[kind] = PRO_CARD_NONE;
+    if (kind == PRO_CARD_LUT) s_pending_lut = 0;            /* this choice will fill the spare table */
     if (!++s_number) ++s_number;
     FENCE();
     q->seq++;
@@ -637,6 +901,44 @@ void pro_card_lut_boot(void) {
 }
 
 uint32_t pro_card_lut_boot_slot(void) { return s_boot_slot; }
+
+void pro_card_look_dirty(void) {
+    if (s_cfg_hold) return;
+    s_cfg_dirty = 1u;
+    s_cfg_save = 1u;
+    FENCE();
+    wake();
+}
+
+void pro_card_look_poll(void) {
+    if (!s_cfg_dirty) return;
+    s_cfg_save = 1u;
+    FENCE();
+    wake();
+}
+
+const char *pro_card_look_file(void) { return s_cfg_file[0] ? s_cfg_file : 0; }
+
+void pro_card_lut_tfn(uint32_t folder, uint32_t slot) {
+    if (folder >= PRO_CARD_LUT_FOLDERS) folder = 0u;
+    s_tfn_folder = (uint8_t)folder;
+    s_tfn_slot = (uint8_t)slot;
+    s_tfn_done = 0u;
+    s_tfn_want = 1u;
+    FENCE();
+    wake();
+}
+
+uint32_t pro_card_lut_tfn_done(void) { return s_tfn_done; }
+PRO_ROOM_CODE uint32_t pro_card_lut_pending(void) { return s_pending_lut != 0; }
+PRO_ROOM_CODE void pro_card_lut_publish(void) {
+    uint16_t *lut = s_pending_lut;
+    if (!lut) return;
+    s_pending_lut = 0;
+    FENCE();
+    show_lut(lut);
+}
+PRO_ROOM_CODE void pro_card_lut_drop_pending(void) { s_pending_lut = 0; }
 uint32_t pro_card_lut_count(void) { return s_lut_ready ? s_lut_count : 0u; }
 
 const char *pro_card_lut_leaf(uint32_t slot) {
@@ -711,6 +1013,16 @@ uint32_t pro_card_lut_shown(uint32_t slot, char *out, uint32_t cap) {
 }
 void pro_card_lut_boot(void) {}
 uint32_t pro_card_lut_boot_slot(void) { return 0u; }
+void pro_card_look_dirty(void) {}
+void pro_card_look_poll(void) {}
+const char *pro_card_look_file(void) { return 0; }
+void pro_card_lut_tfn(uint32_t folder, uint32_t slot) { (void)folder; (void)slot; }
+uint32_t pro_card_lut_tfn_done(void) { return 2u; }
+uint32_t pro_card_lut_pending(void) { return 0u; }
+void pro_card_lut_publish(void) {}
+void pro_card_lut_drop_pending(void) {}
+void pro_card_lut_show(void) {}
+void pro_card_lut_clear(void) {}
 const char *pro_card_text(uint32_t kind, uint32_t *len) { (void)kind; *len = 0u; return ""; }
 void pro_card_bad(uint32_t kind) { (void)kind; }
 void pro_card_drop(uint32_t kind) { (void)kind; }

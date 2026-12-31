@@ -40,8 +40,11 @@ class Card(dict):
         self._on(0x012B2664, lambda d, *_: 4 if chr(d) in self.drives else 0)
         self._on(0x012B30B4, self._open)
         self._on(0x012B3190, self._read)
+        self._on(0x012B3258, self._write)
         self._on(0x012B3320, self._close)
         self._on(0x012B33D8, self._seek)
+        self._on(0x012B348C, self._delete)
+        self._on(0x1064, self._open_write)
         self._on(0x0210098C, lambda *_: int(self.free))
         self.names = []                         # what the search has still to return
         self._on(0x012B36E0, self._find_first)
@@ -98,6 +101,7 @@ class Card(dict):
         for i, d in enumerate("AB"):
             self.g.u32(0x019D6F9C + 4 * i, i)
             self.g.u32(0x019D7270 + 4 * i, 0x1000 if d in self.drives else 0)
+        self.g.u32(0x1064, 0x1064)
 
     def _start(self, name, cb, status=0, count=0, buf=None, data=b""):
         assert self.task and self.pending is None, name      # never from the menu, one at a time
@@ -127,6 +131,22 @@ class Card(dict):
         self._start("open", cb, 0, self.number)
         return self.number
 
+    def _open_write(self, cb, path, how, _):
+        path = self.g.get(path, 64).split(b"\0")[0].decode()
+        assert self.task and how == 3 and self.open is None and path[0] in self.drives
+        if self.full:
+            self._start("open", cb, 5)
+            return 0
+        self.number += 1
+        if self.taken > 1:
+            self._start("open", cb, 8)
+            return self.number
+        if path not in self:
+            self[path] = b""
+        self.open, self.at = path, 0
+        self._start("open", cb, 0, self.number)
+        return self.number
+
     def _mine(self, fh):
         assert fh == self.number and self.open and self.open[0] in self.drives
 
@@ -149,6 +169,26 @@ class Card(dict):
         self._mine(fh)
         self.open = None
         self._start("close", cb)
+        return 0
+
+    def _write(self, cb, fh, n, buf):
+        self._mine(fh)
+        assert 0 < n <= 8192
+        data = self.g.get(buf, n)
+        blob = bytearray(self[self.open])
+        if len(blob) < self.at + n:
+            blob.extend(b"\0" * (self.at + n - len(blob)))
+        blob[self.at:self.at + n] = data
+        self[self.open] = bytes(blob)
+        self.at += n
+        self._start("write", cb, 0, n)
+        return 0
+
+    def _delete(self, cb, path, *_):
+        path = self.g.get(path, 64).split(b"\0")[0].decode()
+        assert self.task and path[0] in self.drives
+        self.pop(path, None)
+        self._start("delete", cb)
         return 0
 
     def _find_first(self, drive, cb, entry, folder):

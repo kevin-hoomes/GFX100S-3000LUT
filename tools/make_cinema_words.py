@@ -71,6 +71,19 @@ def recording(ram):
         (0x02553dc8, 0x02553e08, 0x02553e48, "geometry 5 no PDAF"),
         (0x02554070, 0xebffff85, 0xe3a00000, "can_use_pdaf = false"),
         (0x023c3e30, 0x1a00000c, 0x1a000006, "CDAF fallback"),
+        # can_use_pdaf = 0 makes the stock PDAF gate return 1. Movie AF-S
+        # then reports lock, and AF-C stores state 5 and stops. Keep hunting
+        # with contrast AF, including the state-6 path used when PDAF is off.
+        (0x023e12c4, 0x1affffd8, 0x1affffd6, "AF-S no PDAF keeps hunting"),
+        (0x023e3128, 0xe3500000, 0xe3500001, "AF-C no PDAF cmp"),
+        (0x023e312c, 0x0a000003, 0x9a000003, "AF-C no PDAF continues"),
+        (0x023e7064, 0x1afffe4b, 0xeafffe4b, "AF-C state 6 continues"),
+        (0x023dc420, 0xe3500000, 0xe3500001, "AF status no PDAF cmp"),
+        (0x023dc424, 0x13a02000, 0x83a02000, "AF status no PDAF keep"),
+        (0x023dc428, 0x1affff4f, 0x8affff4f, "AF status no PDAF continue"),
+        (0x023ddee4, 0xe3500000, 0xe3500001, "AF flag no PDAF cmp"),
+        (0x023ddee8, 0x03a03000, 0x93a03000, "AF flag no PDAF clear"),
+        (0x023ddeec, 0x054b3024, 0x954b3024, "AF flag no PDAF store"),
     ):
         w.code(a, old, new, note)
     return w

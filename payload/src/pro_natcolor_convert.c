@@ -5,6 +5,7 @@
 #include "pro_native_menus.h"
 #include "pro_raw_preview.h"
 #include "pro_real_log.h"
+#include "pro_curve.h"
 
 #if defined(__arm__)
 /* The film of the conversion under way. Stock has one converter with one fixed job, and only photos of
@@ -105,10 +106,12 @@ uint32_t gfx_pro_natcolor_stage_tone(uint8_t *cfg, uint8_t *out) {
             stock_ccm(ccm, cfg);
             pro_real_log_tone(log, ccm, out);
         }
+        gfx_pro_curve_apply(out);
         return result;
     }
     uint32_t result = stock_tone(cfg, out);
     (look == PRO_NATCOLOR_STD ? natcolor_conv_std_tone : natcolor_conv_repro_tone)(cfg, out);
+    gfx_pro_curve_apply(out);
     return result;
 }
 

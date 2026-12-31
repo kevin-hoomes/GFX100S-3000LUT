@@ -57,12 +57,8 @@ __attribute__((used, noinline)) void pro_cinema_dispatch(u32 *f) {
                        : height == 2400u ? PRO_GATE_TABLE_32K : PRO_GATE_TABLE_43;
             u32 selected = pro_gate_selected(block);
 #ifdef PRO_GATE_43_60
-            if (loaded == PRO_GATE_TABLE_43 && selected == PRO_GATE_TABLE_43_60 &&
-                R32(0x0236df48u) == 0xe3a00019u) loaded = PRO_GATE_TABLE_43_60;
             if (loaded == PRO_GATE_TABLE_32K && selected == PRO_GATE_TABLE_32K_60 &&
                 R32(0x0236df48u) == 0xe3a00019u) loaded = PRO_GATE_TABLE_32K_60;
-            if (loaded == PRO_GATE_TABLE_FULL && selected == PRO_GATE_TABLE_FULL_45)
-                loaded = PRO_GATE_TABLE_FULL_45;
 #endif
             /* 4K 16:9 at 59.94p uses the same size and rate as 3840 x 2880.
              * The row marker stays set while this block can already describe

@@ -80,7 +80,7 @@ class FeatureCoverage(unittest.TestCase):
         if "es_short" in self.full:                  # ES_SHORT_ROW stands in for the row of FLASH / ES
             rows[23] = re.search(r"#define ES_SHORT_ROW "+pattern, src).groups()
         visible, stock = menus.menu_policy(self.full)
-        self.assertEqual(len(visible), 45)
+        self.assertEqual(len(visible), 41)
         for i, ((parent, group, label), row) in enumerate(zip(rows, self.settings, strict=True)):
             self.assertEqual(int(group, 16), 0x7d5+i)
             self.assertEqual(row[:2], [f"{i:02d}", label])

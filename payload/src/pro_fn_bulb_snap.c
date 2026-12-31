@@ -1738,7 +1738,7 @@ static u32 fn1_action(u32 menu_val, u32 slot) {
         case PRO_SCR_MENU_SCREENSHOT_FN: return PRO_FN_ID_SCREENSHOT;
         case PRO_SCR_MENU_THEME: return PRO_FN_ID_GLASS_EFFECT;
         case PRO_SCR_MENU_STARLIGHT: return PRO_FN_ID_STARLIGHT_MODE;
-        case PRO_SCR_MENU_SURROUND: return PRO_FN_ID_SURROUND_VIEW;
+        case PRO_SCR_MENU_SURROUND: return 0u;
         default: return 0u;
     }
 }
@@ -1809,6 +1809,10 @@ __attribute__((used)) u32 gfx_pro_tramp_fn_dispatch(u32 evt_ctx) {
     if (fn1_handle(slot, gfx_pro_screenshot_to_sd)) {
         gfx_pro_assist_refresh();
         return 0u; /* Matches stock 0x020E0BE4 handled return value */
+    }
+    if (gfx_pro_tfn_lut(slot)) {
+        gfx_pro_assist_refresh();
+        return 0u;
     }
     return stock_fn_dispatch_replay(evt_ctx);
 }

@@ -25,10 +25,9 @@
 #endif
 
 /* Movie rows that replace stock table words while they are selected and standby
- * is open: 2880 x 2160 at 23.98 to 29.97p, 3840 x 2880 at 23.98 and 24p,
- * and with the experimental 59.94p switch both 4:3 sizes at 59.94p,
- * 3200 x 2400 at those rates, 3840 x 2880 at 40p, 1920 x 1080 at 75p,
- * and UHD 50/59.94p. */
+ * is open: 3840 x 2880 at 23.98 and 24p, 3200 x 2400 at 23.98 to 29.97p
+ * and, with the experimental 59.94p switch, at 59.94p, 1920 x 1080 at 75p,
+ * and UHD 50/59.94p. 2880 x 2160 is closed. */
 enum { PRO_GATE_TABLE_STOCK, PRO_GATE_TABLE_43, PRO_GATE_TABLE_HFR75, PRO_GATE_TABLE_FULL,
        PRO_GATE_TABLE_UHD50, PRO_GATE_TABLE_UHD60, PRO_GATE_TABLE_43_60, PRO_GATE_TABLE_FULL_45,
        PRO_GATE_TABLE_32K, PRO_GATE_TABLE_32K_60,
@@ -52,19 +51,14 @@ enum { PRO_GATE_43_LAST = 3, PRO_GATE_FULL_LAST = 1 };
 static inline uint32_t pro_gate_43_rate(uint32_t full, uint32_t rate) {
     if (rate <= (full ? (uint32_t)PRO_GATE_FULL_LAST : (uint32_t)PRO_GATE_43_LAST)) return 1u;
 #ifdef PRO_GATE_43_60
-    if (rate == 5u) return 1u;
-    /* 40p stands on the closed 50p item, and only for 3840 x 2880. */
-    if (full && rate == 4u) return 1u;
+    /* 3200 x 2400 keeps 59.94p. 3840 x 2880 stops at 24p. */
+    if (!full && rate == 5u) return 1u;
 #endif
     return 0u;
 }
 
 static inline uint32_t pro_gate_is_full(uint32_t set) {
-    return set == PRO_GATE_TABLE_FULL
-#ifdef PRO_GATE_43_60
-        || set == PRO_GATE_TABLE_FULL_45
-#endif
-        ;
+    return set == PRO_GATE_TABLE_FULL;
 }
 
 static inline uint32_t pro_gate_is_32k(uint32_t set) {

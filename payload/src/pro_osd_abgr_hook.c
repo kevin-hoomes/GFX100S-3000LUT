@@ -279,64 +279,7 @@ static void pro_sync_raw_observe(u32 hits, int sw, int sh) {
 
 static u8 g_tc_visible;
 static void pro_sync_toplcd_menu_and_telem(u32 hits) {
-    u32 mval = gfx_pro_native_menus_get_toplcd_hud();
-    GfxProTopLcdConfig *tcfg = gfx_pro_toplcd_get_config();
-    if ((!g_toplcd_menu_synced || mval != g_last_toplcd_menu_val) && tcfg != (GfxProTopLcdConfig *)0) {
-        g_toplcd_menu_synced = 1u;
-        g_last_toplcd_menu_val = mval;
-        if (mval == 0u) {
-            __atomic_store_n(&tcfg->enabled, 0u, __ATOMIC_RELEASE);
-        } else {
-            if (mval == 1u) {
-                tcfg->show_zone_a = 1u;
-                tcfg->zone_b_mode = PRO_TOPLCD_ZB_OFF;
-                tcfg->show_hist_bars = 0u;
-                tcfg->show_movie_cinema = 0u;
-                tcfg->force_view = 0u;
-            } else if (mval == 2u) {
-                tcfg->show_zone_a = 1u;
-                tcfg->zone_b_mode = PRO_TOPLCD_ZB_LEVEL3;
-                tcfg->show_hist_bars = 0u;
-                tcfg->show_movie_cinema = 0u;
-                tcfg->force_view = 0u;
-            } else {
-                tcfg->show_zone_a = 1u;
-                tcfg->zone_b_mode = PRO_TOPLCD_ZB_LEVEL3;
-                tcfg->show_hist_bars = 0u;
-                tcfg->hist_compact_shift = 1u;
-                tcfg->show_movie_cinema = 1u;
-                tcfg->enable_poweroff_screen = 0u;
-                tcfg->force_view = 0u;
-            }
-            __asm__ volatile("dmb sy" ::: "memory");
-            __atomic_store_n(&tcfg->enabled, 1u, __ATOMIC_RELEASE);
-        }
-    }
-    if (tcfg != (GfxProTopLcdConfig *)0 && tcfg->enabled != 0u && (hits & 7u) == 0u) {
-        GfxProTopLcdTelemetry *tt = gfx_pro_toplcd_get_telemetry();
-        if (tt != (GfxProTopLcdTelemetry *)0) {
-            ProPowerThermalSample pwr;
-            ProImuSample imu;
-            pro_telem_read_fw_power_thermal(&pwr, 0, 0u);
-            pro_telem_read_fw_level_sample(&imu, 0, 16u, 0u);
-            if (pwr.gauge_valid && pwr.soc_pct <= 100u) {
-                tt->batt_pct = pwr.soc_pct;
-            }
-            tt->batt_temp_c = pwr.bat_temp_valid ? pwr.bat_temp_c : -999;
-            tt->pwb_temp_c = pwr.pwb_temp_valid ? pwr.pwb_temp_c : -999;
-            if (pwr.usbc_charging) {
-                tt->power_state = PRO_TOPLCD_PWR_CHARGING;
-            } else if (pwr.usbc_pd_power || pwr.dc_coupler || pwr.batt_sts == PRO_BATT_STS_AC) {
-                tt->power_state = PRO_TOPLCD_PWR_AC_EXT;
-            } else {
-                tt->power_state = PRO_TOPLCD_PWR_BATTERY;
-            }
-            if (imu.accel_valid) {
-                tt->roll_deg10  = (int16_t)(imu.roll_cdeg / 10);
-                tt->pitch_deg10 = (int16_t)(imu.pitch_cdeg / 10);
-            }
-        }
-    }
+    (void)hits;
 }
 #endif
 
@@ -632,9 +575,7 @@ static int panel_settled(void) {
 static void update_live_gnd_horizon_on_slot(u32 slot, u32 *fb, u32 fb_addr, int stride_px, int W, int H) {
     OsdLiveGndTrack *gt = &g_gnd_trk[slot & 3u];
     u32 gnd_mode = 0u;
-    if (gfx_pro_native_menus_get_val != (u32 (*)(u32))0) {
-        gnd_mode = gfx_pro_native_menus_get_val(PRO_MENU_ID_LIVE_GND);
-    }
+    /* Menu 1 is LUT OPACITY now. LIVE GND is closed, so its horizon and label stay off. */
     if (gnd_mode == 0u || gnd_mode > 5u) {
         clear_live_gnd_on_slot(slot, fb, fb_addr, stride_px, W, H);
         return;

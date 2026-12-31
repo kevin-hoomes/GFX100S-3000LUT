@@ -170,11 +170,11 @@ static inline uint32_t fuji_stock_log(void) {
 #define FUJI_MOV_BR_STOCK_VAL_MAX   0x0003u  /* Stock MOVIE BITRATE: 0=400M,1=200M,2=100M,3=50M */
 #define FUJI_MOV_FMT_STOCK_VAL_MAX  0x0003u  /* Stock FILE FORMAT: 0,1,3 */
 
-/* Custom NVRAM-safe disp_grp range: 58 IDs in 0x7D5..0x80E (< 2192, > 0x7D1) */
+/* Custom NVRAM-safe disp_grp range: 66 IDs in 0x7D5..0x816 (< 2192, > 0x7D1) */
 #define PRO_DGRP_BASE               0x07D5u
-#define PRO_DGRP_COUNT              58u
-#define PRO_VALUE_COUNT             58u      /* COLOUR PIPELINE keeps values[55] unused; LUT FILE is values[56] */
-#define PRO_DGRP_LAST               (PRO_DGRP_BASE + PRO_DGRP_COUNT - 1u) /* 0x80E */
+#define PRO_DGRP_COUNT              66u
+#define PRO_VALUE_COUNT             66u      /* COLOUR PIPELINE keeps values[55] unused; LUT FILE is values[56] */
+#define PRO_DGRP_LAST               (PRO_DGRP_BASE + PRO_DGRP_COUNT - 1u) /* 0x816 */
 
 /* Custom item_val ranges (strictly disjoint from all stock item_vals) */
 #define PRO_ITEM_VAL_BASE           0x0300u  /* Under dgrp=0x009 (stock max = 0x1F8) */
@@ -276,13 +276,14 @@ typedef struct FujiMenuTable {
 } FujiMenuTable;
 
 /* =========================================================================
- * Pro Native Menu Indices (0..57 -> disp_grp 0x7D5..0x80E)
+ * Pro Native Menu Indices (0..65 -> disp_grp 0x7D5..0x816)
  * ========================================================================= */
 
 typedef enum {
     /* 1. DRIVE (tbl=3, 0x015012C8) — see also SW DGO at 0x7DE */
     PRO_MENU_LIVE_ND          = 0,  /* 0x7D5 */
-    PRO_MENU_LIVE_GND         = 1,  /* 0x7D6 */
+    PRO_MENU_LIVE_GND         = 1,  /* 0x7D6: LUT OPACITY. LIVE GND is no longer offered. */
+    PRO_MENU_LUT_OPACITY      = 1,
 
     /* 2. I.Q. (tbl=93, 0x0153BA48) — 9 streamlined Pro submenus (0x7D7..0x7DF)
      *    (JPEG ULTRA + ULTRA HDR/HIF consolidated into PRO JPEG / HDR;
@@ -368,8 +369,16 @@ typedef enum {
     PRO_MENU_COLOUR_PIPELINE  = 55, /* 0x80C */
     PRO_MENU_LUT_FILE         = 56, /* 0x80D: the .CUB files found in the chosen LT folder, shown by file name */
     PRO_MENU_LUT_FOLDER       = 57, /* 0x80E: LT1 to LT64. 0 is LT1 */
+    PRO_MENU_TFN1_FOLDER      = 58, /* 0x80F: T-Fn1 swipe up. LT1 to LT64 */
+    PRO_MENU_TFN1_FILE        = 59, /* 0x810: 0 is OFF, 1 is the first .CUB */
+    PRO_MENU_TFN2_FOLDER      = 60, /* 0x811: T-Fn2 swipe left */
+    PRO_MENU_TFN2_FILE        = 61, /* 0x812 */
+    PRO_MENU_TFN3_FOLDER      = 62, /* 0x813: T-Fn3 swipe right */
+    PRO_MENU_TFN3_FILE        = 63, /* 0x814 */
+    PRO_MENU_TFN4_FOLDER      = 64, /* 0x815: T-Fn4 swipe down */
+    PRO_MENU_TFN4_FILE        = 65, /* 0x816 */
 
-    PRO_MENU_COUNT            = 58
+    PRO_MENU_COUNT            = 66
 } ProMenuId;
 
 /* Back-compat aliases */
@@ -387,8 +396,8 @@ typedef struct {
     uint32_t magic;
     uint32_t installed;
     uint32_t commit_count;
-    uint32_t dirty_mask[2];                 /* 64-bit bitmask (2x u32 = zero libatomic!) */
-    uint8_t  values[PRO_VALUE_COUNT];       /* RAM-only option values [0..57] (58 bytes) */
+    uint32_t dirty_mask[2];                 /* bits 0..63. Bits 64 and 65 are dirty_hi */
+    uint8_t  values[PRO_VALUE_COUNT];       /* RAM-only option values. Offset stays 20 */
     uint8_t  pro_drive_mode;                /* unused: pro_menu_drive.inc asks the capture engine */
     uint8_t  pro_ps_mode;                   /* 0 = stock, or 5..6 */
     uint8_t  pro_film_sim_mode;             /* Shared XP4 stage. 0 = stock, or 0x20..0x25 (0x24/0x25 still only) */
@@ -398,7 +407,8 @@ typedef struct {
     uint8_t  pro_skin_mode;                 /* 0 = stock Skin, or 0x20 (native 0x0FF) */
     uint8_t  pro_raw_rec_mode;              /* 0 = stock RAW rec, or 0x20..0x21 (native 0x5E5) */
     uint8_t  pro_raw_bit_mode;              /* Reserved for layout compatibility */
-    uint8_t  pad[1];                        /* 20 + 58 + 9 + 1 = 88 bytes (4-byte aligned!) */
+    uint8_t  pad[1];                        /* 20 + 66 + 9 + 1 = 96 bytes */
+    uint32_t dirty_hi;                      /* bits for settings 64 and 65 */
 } ProNativeMenuState;
 
 typedef struct {
@@ -418,6 +428,16 @@ const FujiMenuTable *gfx_pro_native_menus_get_child_table(uint32_t menu_id);
 
 /* ABI-Stable Setting Getters (Lock-Free Atomic Acquire + Range Clamped) */
 uint32_t gfx_pro_native_menus_get_val(uint32_t menu_id);
+uint32_t gfx_pro_tfn_lut(uint32_t slot); /* 1: this T-Fn swipe loads its LUT. 0: stock T-Fn */
+void gfx_pro_tfn_lut_poll(void);         /* finish a swipe load after the card answers */
+void gfx_pro_lut_enable(void);           /* swipe box: CUSTOM 3D LUT on, log curve off */
+void gfx_pro_lut_mark(uint32_t folder, uint32_t slot); /* swipe box: remember the file that is in use */
+void gfx_pro_lut_boot_poll(void);        /* finish the start-up LUT after the card answers */
+void gfx_pro_look_restore(uint32_t lut, uint32_t folder, uint32_t opacity,
+                          uint32_t tfn3_folder, uint32_t tfn3_file);
+void gfx_pro_look_file_slot(uint32_t slot);
+uint32_t gfx_pro_lut_opacity_pct(void); /* 0..100, 100 is the full LUT */
+void gfx_pro_lut_opacity_set_pct(uint32_t pct, uint32_t save); /* mix now; save writes the card file */
 uint32_t gfx_pro_native_menus_get_mf_green(void);
 uint32_t gfx_pro_native_menus_get_glass(void);
 uint32_t gfx_pro_native_menus_get_starlight(void);

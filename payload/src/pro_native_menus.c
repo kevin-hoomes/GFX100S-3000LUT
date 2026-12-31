@@ -50,11 +50,8 @@ extern uint32_t pro_gate_selected(const uint8_t *block) __attribute__((weak));
 #define pro_gate_selected ((uint32_t (*)(const uint8_t *))0)
 #endif
 /* Each size can be left out of a build on its own. */
-#ifdef PRO_OPEN_GATE
-#define HAS_43 1u
-#else
+/* 2880 x 2160 recording is closed. Playback of old clips stays in open_gate. */
 #define HAS_43 0u
-#endif
 #ifdef PRO_OPEN_GATE_FULL
 #define HAS_FULL 1u
 #else
@@ -137,7 +134,7 @@ extern void pro_bank_copy(uint8_t *v, uint32_t set) __attribute__((weak));
 #define PRO_CHILD_TID_BASE          1300u
 
 _Static_assert(PRO_DGRP_COUNT == PRO_MENU_COUNT, "PRO_DGRP_COUNT must match PRO_MENU_COUNT");
-_Static_assert(PRO_DGRP_COUNT <= 64u, "dirty_mask[2] is 64-bit: PRO_DGRP_COUNT must be <= 64");
+_Static_assert(PRO_DGRP_COUNT <= 66u, "dirty_mask covers settings 0..65");
 _Static_assert(PRO_DGRP_LAST < FUJI_DISP_GRP_LIMIT, "PRO_DGRP_LAST must be < 2192");
 _Static_assert(sizeof(FujiMenuEntry) == 8u, "FujiMenuEntry must be 8 bytes");
 _Static_assert(sizeof(FujiMenuItemProps) == 48u, "FujiMenuItemProps must be 48 bytes");
@@ -264,6 +261,7 @@ static inline uint32_t cube_supported(void) {
 }
 
 static uint32_t unsupported_row(uint16_t group, uint32_t value);
+static uint32_t menu_closed(uint32_t menu_id);
 
 typedef struct {
     const char *row_label;
@@ -725,13 +723,13 @@ static const ProChoice k_pro_opts[] = {
     { "SAVE",   "SAVE SCREENSHOT" },
     { "DARK",   "DARK MENU" },
     { "NIGHT",  "STARLIGHT MODE" },
-    { "FRAME",  "SURROUND VIEW" },
 #ifdef PRO_LIVE_CROP
     { "CROP",   "LIVE CROP" },
 #define CROP_EXTRA 1
 #else
 #define CROP_EXTRA 0
 #endif
+    { "FRAME",  "SURROUND VIEW" },
 
     /* Offsets from here on are increased by CROP_EXTRA. */
     /* 251: PRO_MENU_HDR_HEIF (5 opts: 251..255) */
@@ -773,10 +771,26 @@ static const ProChoice k_pro_opts[] = {
     { "LT53", "LT53" }, { "LT54", "LT54" }, { "LT55", "LT55" }, { "LT56", "LT56" },
     { "LT57", "LT57" }, { "LT58", "LT58" }, { "LT59", "LT59" }, { "LT60", "LT60" },
     { "LT61", "LT61" }, { "LT62", "LT62" }, { "LT63", "LT63" }, { "LT64", "LT64" },
+
+    /* T-Fn file. 0 is OFF. The camera replaces the dashes with the names in that T-Fn folder. */
+    { "OFF", "STOCK T-Fn" },
+    { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" },
+    { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" },
+    { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" },
+    { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" },
+    { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" },
+    { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" },
+    { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" },
+    { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" }, { "-", "-" },
+
+    /* 452: PRO_MENU_LUT_OPACITY. 0 is 100%. */
+    { "100%", "100%" }, { "90%", "90%" }, { "80%", "80%" }, { "70%", "70%" },
+    { "60%", "60%" }, { "50%", "50%" }, { "40%", "40%" }, { "30%", "30%" },
+    { "20%", "20%" }, { "10%", "10%" }, { "0%", "0%" },
 };
 
 #define PRO_TOTAL_CHILD_OPTS (sizeof(k_pro_opts) / sizeof(k_pro_opts[0]))
-_Static_assert(PRO_TOTAL_CHILD_OPTS == 387u + CROP_EXTRA, "k_pro_opts count mismatch");
+_Static_assert(PRO_TOTAL_CHILD_OPTS == 463u + CROP_EXTRA, "k_pro_opts count mismatch");
 
 /* Pro Native Menu descriptors (exact 1:1 with disp_grp 0x7D5..0x80E) */
 /* Choices and help of the rows that differ with "series". One row each in the table below. */
@@ -796,9 +810,9 @@ static const ProMenuDesc k_pro_menus[PRO_DGRP_COUNT] = {
     /* A Drive mode: value in the Drive list, icon, icon of value 0 on the bar. See pro_menu_drive.inc. */
     { PARENT_DRIVE, ROW_ND, 0, 0x20, 0, 0x7D5, PRO_ICON_DRIVE_ND, PRO_ICON_ND_2 - 1u,
       "LIVE ND",             "LIVE ND" },
-    /* LIVE GND is no Drive mode: it works together with CH, CL and the brackets. */
-    { PARENT_SHOOTING, 6, 0, 0x00, 7, 0x7D6, 0u, 0u,
-      "LIVE GND",            "LIVE GND" },
+    /* LUT opacity. LIVE GND used this setting number and is no longer offered. */
+    { PARENT_IQ, 11, 0, 0x00, 452 + CROP_EXTRA, 0x7D6, 0u, 0u,
+      "LUT OPACITY",         "LUT OPACITY" },
 
     /* 2. I.Q. (tbl=93) — 9 streamlined Pro submenus */
     { PARENT_IQ,    4, 0, 0x00,  13, 0x7D7, 0u, 0u, "JPEG QUALITY",       "JPEG QUALITY OVERRIDE" },
@@ -870,7 +884,7 @@ static const ProMenuDesc k_pro_menus[PRO_DGRP_COUNT] = {
 
     /* 10. BUTTON/DIAL (tbl=426) — TOUCH IN MENUS folded into TOUCH SCREEN SETTING (0x01582A28), default OFF */
     { PARENT_BUTTON_DIAL, 3, 0, 0x00, 207, 0x803, 0u, 0u, "TOUCH IN MENUS",   "TOUCH TAP & SCROLL IN MENUS" },
-    { PARENT_BUTTON_DIAL, 5 + CROP_EXTRA, 0, 0x00, 246, 0x804, 0u, 0u, "Fn1 SHORTCUT",      "FN1 ACTION" },
+    { PARENT_BUTTON_DIAL, 4 + CROP_EXTRA, 0, 0x00, 246, 0x804, 0u, 0u, "Fn1 SHORTCUT",      "FN1 ACTION" },
 
     /* 11. CONNECTION SETTING (tbl=429, dgrp=0x1DF, parent_val=0x20..0x21) */
 #ifdef PRO_USB_DIAGNOSTICS
@@ -889,7 +903,15 @@ static const ProMenuDesc k_pro_menus[PRO_DGRP_COUNT] = {
     { PARENT_POWER_MGMT,  2, 0, 0x24, 230, 0x80B, 0u, 0u, "SOFT SLEEP",        "DRAM-PRESERVING SOFT SLEEP" },
     { PARENT_IQ,    3, 0, 0x00, 256 + CROP_EXTRA, 0x80C, 0u, 0u, "COLOUR PIPELINE",   "COLOUR PIPELINE" },
     { PARENT_IQ,   64, 0, 0x00, 259 + CROP_EXTRA, 0x80D, 0u, 0u, "LUT FILE",          "CUBE FILES" },
-    { PARENT_IQ,   64, 0, 0x00, 323 + CROP_EXTRA, 0x80E, 0u, 0u, "LUT FOLDER",        "LT1 TO LT64" }
+    { PARENT_IQ,   64, 0, 0x00, 323 + CROP_EXTRA, 0x80E, 0u, 0u, "LUT FOLDER",        "LT1 TO LT64" },
+    { PARENT_BUTTON_DIAL, 64, 0, 0x00, 323 + CROP_EXTRA, 0x80F, 0u, 0u, "T-Fn1 FOLDER", "SWIPE UP LT1 TO LT64" },
+    { PARENT_BUTTON_DIAL, 65, 0, 0x00, 387 + CROP_EXTRA, 0x810, 0u, 0u, "T-Fn1 FILE",   "SWIPE UP CUB" },
+    { PARENT_BUTTON_DIAL, 64, 0, 0x00, 323 + CROP_EXTRA, 0x811, 0u, 0u, "T-Fn2 FOLDER", "SWIPE LEFT LT1 TO LT64" },
+    { PARENT_BUTTON_DIAL, 65, 0, 0x00, 387 + CROP_EXTRA, 0x812, 0u, 0u, "T-Fn2 FILE",   "SWIPE LEFT CUB" },
+    { PARENT_BUTTON_DIAL, 64, 0, 0x00, 323 + CROP_EXTRA, 0x813, 0u, 0u, "T-Fn3 FOLDER", "SWIPE RIGHT LT1 TO LT64" },
+    { PARENT_BUTTON_DIAL, 65, 0, 0x00, 387 + CROP_EXTRA, 0x814, 0u, 0u, "T-Fn3 FILE",   "SWIPE RIGHT CUB" },
+    { PARENT_BUTTON_DIAL, 64, 0, 0x00, 323 + CROP_EXTRA, 0x815, 0u, 0u, "T-Fn4 FOLDER", "SWIPE DOWN LT1 TO LT64" },
+    { PARENT_BUTTON_DIAL, 65, 0, 0x00, 387 + CROP_EXTRA, 0x816, 0u, 0u, "T-Fn4 FILE",   "SWIPE DOWN CUB" }
 };
 
 static const ProOptDesc k_pro_dr_opts[PRO_DR_VAL_COUNT] = {
@@ -939,10 +961,10 @@ static const ProMovieChoice k_pro_mov_br_opts[PRO_MOV_BR_VAL_COUNT] = {
 static const uint8_t k_pro_order[] __attribute__((used)) = {
     PRO_MENU_LIVE_ND,
     PRO_MENU_COLOUR_PIPELINE,
-    PRO_MENU_PRO_JPEG_HDR, PRO_MENU_CUSTOM_3D_LUT, PRO_MENU_LUT_FOLDER, PRO_MENU_LUT_FILE, PRO_MENU_CUSTOM_RECIPES, PRO_MENU_ASYNC_CLARITY,
+    PRO_MENU_PRO_JPEG_HDR, PRO_MENU_CUSTOM_3D_LUT, PRO_MENU_LUT_FOLDER, PRO_MENU_LUT_FILE, PRO_MENU_LUT_OPACITY, PRO_MENU_CUSTOM_RECIPES, PRO_MENU_ASYNC_CLARITY,
     PRO_MENU_ADAPTED_LENSES,
     PRO_MENU_CANON_MF_GUIDE, PRO_MENU_SNAP_FOCUS,
-    PRO_MENU_BULB_TIMER, PRO_MENU_DUAL_GAIN_ISO, PRO_MENU_LIVE_GND,
+    PRO_MENU_BULB_TIMER, PRO_MENU_DUAL_GAIN_ISO,
     PRO_MENU_FOCUS_STACK, PRO_MENU_IBIS_HORIZON, PRO_MENU_ES_FAST_PRESHOT,
     PRO_MENU_PIXEL_SHIFT_SETTLE,
     PRO_MENU_FLOG2_GAMUT, PRO_MENU_SHUTTER_ANGLE, PRO_MENU_SYNCHRO_SCAN,
@@ -952,6 +974,8 @@ static const uint8_t k_pro_order[] __attribute__((used)) = {
     PRO_MENU_STABILITY_TARGET, PRO_MENU_SURROUND_VIEW, PRO_MENU_LEICA_KEYSTONE, PRO_MENU_DIRECTORS_PIP,
     PRO_MENU_GLASS_EFFECT, PRO_MENU_TOP_LCD_PRO_HUD,
     PRO_MENU_PRO_FN_SHORTCUTS,
+    PRO_MENU_TFN1_FOLDER, PRO_MENU_TFN1_FILE, PRO_MENU_TFN2_FOLDER, PRO_MENU_TFN2_FILE,
+    PRO_MENU_TFN3_FOLDER, PRO_MENU_TFN3_FILE, PRO_MENU_TFN4_FOLDER, PRO_MENU_TFN4_FILE,
 #ifdef PRO_USB_DIAGNOSTICS
     PRO_MENU_USB_DIAG,
 #endif
@@ -973,11 +997,11 @@ typedef struct {
     uint8_t pad;
     const char *short_label, *long_label;
 } ProExtraChoice;
-#define BY_DRIVE 0x3Bu /* a drive mode that LIVE GND does not take */
-#define BY_PRE   0x3Cu /* the pre-shoot drive of ES FAST / PRE-SHOT */
-#define BY_F_LOG 0x3Eu /* stock F-Log and HLG recording, after the last setting number */
-#define BY_HLG   0x3Fu
-#define BY_NO_F_LOG 0x3Du /* a log profile, and F-LOG is off */
+#define BY_DRIVE 0x50u /* a drive mode that LIVE GND does not take */
+#define BY_PRE   0x51u /* the pre-shoot drive of ES FAST / PRE-SHOT */
+#define BY_F_LOG 0x53u /* stock F-Log and HLG recording, after the last setting number */
+#define BY_HLG   0x54u
+#define BY_NO_F_LOG 0x52u /* a log profile, and F-LOG is off */
 _Static_assert(PRO_DGRP_COUNT <= BY_DRIVE, "no setting has these numbers");
 #define BLOCKED(row, by, text) { PRO_MENU_##row, PRO_BLOCKED + PRO_MENU_##by, 0xFFu, 0u, text, text }
 #define REFUSED(row, reason, text) { PRO_MENU_##row, PRO_REFUSED + PRO_CARD_##reason, 0xFFu, 0u, text, text }
@@ -1034,7 +1058,7 @@ static inline uint32_t joined_menu(uint32_t row) {
 #define CAP_PLAYBACK     22u /* 18 stock +  3 Pro + 1 sentinel */
 #endif
 #define CAP_SCREEN_SETUP 39u /* 26 stock + 12 Pro + 1 sentinel */
-#define CAP_BUTTON_DIAL  21u /* 18 stock +  2 Pro + 1 sentinel */
+#define CAP_BUTTON_DIAL  29u /* 18 stock + 10 Pro + 1 sentinel */
 #define CAP_CONNECTION   10u /*  7 stock +  2 Pro + 1 sentinel */
 #define CAP_POWER_MGMT   11u /*  5 stock +  5 Pro + 1 sentinel */
 #define CAP_FS_SETTINGS  20u /* 13 stock +  6 Pro + 1 sentinel (shared by 0x0153A8C8 & 0x0153A8E8!) */
@@ -1090,7 +1114,7 @@ static inline uint32_t joined_menu(uint32_t row) {
                           CAP_MOV_FPS + CAP_MOV_FPS_Q + CAP_MOV_FMT + \
                           CAP_FS_SETTINGS + CAP_FS_FN_QUICK + CAP_FS_QMENU)
 
-#define CHILD_POOL_CAP   (PRO_TOTAL_CHILD_OPTS + PRO_DGRP_COUNT + PRO_EXTRA_COUNT)
+#define CHILD_POOL_CAP   (PRO_TOTAL_CHILD_OPTS + PRO_DGRP_COUNT + PRO_EXTRA_COUNT + 132u) /* one shared T-Fn folder list and one shared file list */
 
 /*
  * Permanent .pro_menu_tables (0x00860000..0x0087FFFF, 128 KiB cap — shared across A/B swaps!):
@@ -1565,6 +1589,17 @@ static void build_child_tables(void) {
         ct->entries        = &g_child_entries[cursor];
         ct->props48        = &g_child_props[cursor];
         ct->tbl_id         = PRO_CHILD_TID_BASE + m;
+        /* The four swipes offer the same folders, and one file list at a time. Each row keeps its own display group. */
+        if (m == PRO_MENU_TFN2_FOLDER || m == PRO_MENU_TFN3_FOLDER || m == PRO_MENU_TFN4_FOLDER) {
+            ct->entries = g_child_tables[PRO_MENU_TFN1_FOLDER].entries;
+            ct->props48 = g_child_tables[PRO_MENU_TFN1_FOLDER].props48;
+            continue;
+        }
+        if (m == PRO_MENU_TFN2_FILE || m == PRO_MENU_TFN3_FILE || m == PRO_MENU_TFN4_FILE) {
+            ct->entries = g_child_tables[PRO_MENU_TFN1_FILE].entries;
+            ct->props48 = g_child_tables[PRO_MENU_TFN1_FILE].props48;
+            continue;
+        }
         if (title) {
             FujiMenuTable *twin = &g_drive_menu_tables[md->parent_val - PRO_DRV_VAL_BASE];
             *twin = *ct;
@@ -1618,11 +1653,11 @@ static void build_child_tables(void) {
 
 static uint32_t capture_mode(uint32_t menu) {
 #ifdef PRO_SAVED_SERIES
-    if (menu != PRO_MENU_LIVE_GND) return PRO_MF_OFF;    /* the others act on saved photos, see series_mode */
+    (void)menu;
+    return PRO_MF_OFF;                                  /* the others act on saved photos, see series_mode */
 #endif
     switch (menu) {
         case PRO_MENU_LIVE_ND:      return PRO_MF_ND;
-        case PRO_MENU_LIVE_GND:     return PRO_MF_GND;
         case PRO_MENU_DRIVE_SW_DGO: return PRO_MF_DGO;
         case PRO_MENU_FOCUS_STACK:  return PRO_MF_FOCUS;
         case PRO_MENU_STAR_TRAILS:  return PRO_MF_STAR;
@@ -1932,9 +1967,9 @@ static uint32_t extend_single_parent(uint32_t p_idx) {
             choices = k_pro_mov_pix_opts;
             first = PRO_MOV_PIX_VAL_BASE;
 #ifdef PRO_GATE_43_60
-            count = 3u; /* 3200 x 2400 is listed. The unverified 1:1 crop stays hidden. */
+            count = 2u; /* 4K 4:3 and 3.2K 4:3. 2.9K and the 1:1 crop stay hidden. */
 #else
-            count = 2u; /* Keep the unverified 1:1 crop hidden. */
+            count = 1u; /* 4K 4:3 only. 2.9K and the 1:1 crop stay hidden. */
 #endif
         } else if (p_idx == PARENT_MOV_FPS || p_idx == PARENT_MOV_FPS_Q) {
             choices = k_pro_mov_fps_opts;
@@ -1947,10 +1982,12 @@ static uint32_t extend_single_parent(uint32_t p_idx) {
         }
         for (uint32_t k = 0; k < count; k++) {
             if (n + 1u >= ps->pool_cap) return 0u;
-            dst_ent[n].item_val = first + k;
+            /* Pixel values stay 0x20 and 0x22. 0x21 was 2.9K and is no longer listed. */
+            uint32_t pix = (p_idx == PARENT_MOV_PIXEL || p_idx == PARENT_MOV_PIXEL_Q) && k ? 2u : k;
+            dst_ent[n].item_val = first + pix;
             dst_ent[n].sub_tbl  = NULL;
             pro_zero_u32(dst_prp[n].w, 12u);
-            const ProMovieChoice *v = &choices[k];
+            const ProMovieChoice *v = &choices[pix];
             if (p_idx == PARENT_MOV_PIXEL_Q || p_idx == PARENT_MOV_FPS_Q ||
                 p_idx == PARENT_MOV_BITRATE_Q) {
                 dst_prp[n].w[0] = dst_prp[0].w[0];
@@ -1973,7 +2010,7 @@ static uint32_t extend_single_parent(uint32_t p_idx) {
             if (md->parent_idx != (p_idx == PARENT_DRIVE_ALT ? PARENT_DRIVE : p_idx)) {
                 continue;
             }
-            if (fold_of_menu(m) || (ps->expected_kind == 13u && !mode_offered(m))) continue;     /* the packer builds those lists */
+            if (fold_of_menu(m) || menu_closed(m) || (ps->expected_kind == 13u && !mode_offered(m))) continue;     /* the packer builds those lists */
             if (n + 1u >= ps->pool_cap) {
                 return 0u;
             }
@@ -2190,10 +2227,21 @@ const ProNativeMenuState *gfx_pro_native_menus_state(void) {
  * so AHEAD has a new number and both old ones read as OFF. */
 #define CLARITY_AHEAD_SAVED 3u
 
+static uint32_t menu_closed(uint32_t menu_id) {
+    return menu_id == PRO_MENU_FOCUS_STACK ||
+           menu_id == PRO_MENU_ANAMORPHIC_DESQ || menu_id == PRO_MENU_HDR_HEIF ||
+           menu_id == PRO_MENU_TOP_LCD_PRO_HUD || menu_id == PRO_MENU_SURROUND_VIEW ||
+           menu_id == PRO_MENU_CINEMA_SCOPES || menu_id == PRO_MENU_DIRECTORS_PIP ||
+           menu_id == PRO_MENU_LEICA_KEYSTONE || menu_id == PRO_MENU_STABILITY_TARGET ||
+           menu_id == PRO_MENU_TFN1_FOLDER || menu_id == PRO_MENU_TFN1_FILE ||
+           menu_id == PRO_MENU_TFN4_FOLDER || menu_id == PRO_MENU_TFN4_FILE;
+}
+
 uint32_t gfx_pro_native_menus_get_val(uint32_t menu_id) {
     if (menu_id >= PRO_DGRP_COUNT) {
         return 0u;
     }
+    if (menu_closed(menu_id)) return 0u;
     pro_menu_ensure_state_init();
     if (menu_id == PRO_MENU_COLOUR_PIPELINE) {
         uint32_t film = __atomic_load_n(&g_pro_menu_state.pro_film_sim_mode, __ATOMIC_ACQUIRE);
@@ -2205,11 +2253,21 @@ uint32_t gfx_pro_native_menus_get_val(uint32_t menu_id) {
 #else
     if (menu_id == PRO_MENU_ASYNC_CLARITY) return 0u;   /* not in this build, a saved AHEAD reads as OFF */
 #endif
+    if (menu_id == PRO_MENU_LUT_OPACITY) {
+        if (val > 100u) {
+            gfx_pro_guard_record_fault(PRO_GUARD_ERR_MENU_CLAMPED, val, menu_id);
+            return 0u;
+        }
+        return (val + 5u) / 10u;                            /* menu lists 100%..0% in steps of 10 */
+    }
     if (val >= (uint32_t)k_pro_menus[menu_id].opt_count) {
         gfx_pro_guard_record_fault(PRO_GUARD_ERR_MENU_CLAMPED, val, menu_id);
         return 0u;
     }
     if (menu_id == PRO_MENU_LUT_FILE && pro_card_lut_ready() && val >= pro_card_lut_count()) return 0u;
+    if (menu_id >= PRO_MENU_TFN1_FILE && menu_id <= PRO_MENU_TFN4_FILE && (menu_id & 1u) && val &&
+        pro_card_lut_ready() && pro_card_lut_folder() == gfx_pro_native_menus_get_val(menu_id - 1u) &&
+        val > pro_card_lut_count()) return 0u;
     /* A saved DISP. or BOTH without a .cube reads as OFF. NATURAL COLOR is 3 and stays. */
     if (menu_id == PRO_MENU_CUSTOM_3D_LUT && (val == 1u || val == 2u) && !cube_supported()) return 0u;
 #ifndef PRO_HDR_JPEG
@@ -2258,6 +2316,8 @@ const char *gfx_pro_native_menus_row_label(uint32_t menu_id) {
 const char *gfx_pro_native_menus_option_label(uint32_t menu_id, uint32_t value, uint32_t popup) {
     if (menu_id >= PRO_DGRP_COUNT || value >= k_pro_menus[menu_id].opt_count) return 0;
     if (menu_id == PRO_MENU_LUT_FILE && value < g_lut_shown) return g_lut_show[value];
+    if (menu_id >= PRO_MENU_TFN1_FILE && menu_id <= PRO_MENU_TFN4_FILE && (menu_id & 1u) &&
+        value && value - 1u < g_lut_shown) return g_lut_show[value - 1u];
     const ProChoice *c = &k_pro_opts[k_pro_menus[menu_id].opt_offset + value];
     if (c->short_label) return popup && c->long_label ? c->long_label : c->short_label;
     return c->compact == 0xAB0u ? "OFF" : c->compact == 0xAAFu ? "ON" : 0;   /* stock's own words there */
@@ -2498,9 +2558,9 @@ static inline uint32_t is_pro_interesting_pred_pair(uint16_t disp_grp, uint32_t 
     return 0u;
 }
 
-/* 2880 x 2160 and 3200 x 2400 record at 23.98, 24, 25 and 29.97p, 3840 x 2880 at 23.98 and 24p.
- * The experimental 59.94p switch also opens 59.94p for those sizes.
- * 3840 x 2880 also offers 40p on the stock 50p item.
+/* 3200 x 2400 records at 23.98, 24, 25 and 29.97p, 3840 x 2880 at 23.98 and 24p.
+ * The experimental 59.94p switch also opens 59.94p for 3200 x 2400.
+ * 2880 x 2160, and 3840 x 2880 at 40p and 59.94p, stay closed.
  * Both take the rate UHD shows. 3840 x 2880 selects 23.98p if it has not got that one.
  * Other rates are unavailable while it is selected. Any change of size
  * leaves it, so the row shown is always the row recorded. */
@@ -2516,9 +2576,9 @@ static inline uint32_t is_pro_interesting_pred_pair(uint16_t disp_grp, uint32_t 
 static uint32_t gate_row_on(void) {
     uint32_t set = pro_gate_selected ? pro_gate_selected((const uint8_t *)FUJI_UI_BLOCK) : 0u;
 #ifdef PRO_GATE_43_60
-    if (set == PRO_GATE_TABLE_43_60 || pro_gate_is_32k(set)) return 1u;
+    if (pro_gate_is_32k(set)) return 1u;
 #endif
-    return set == PRO_GATE_TABLE_43 || pro_gate_is_full(set);
+    return pro_gate_is_full(set);
 }
 /* No feature switch here: the bitrate rows need this limit in every build. */
 /* Tier 2 is 600 Mb/s, 3 is 720. */
@@ -2678,7 +2738,8 @@ static uint32_t unsupported_row(uint16_t group, uint32_t value) {
         /* A row this build leaves out, also when an old My Menu entry still names it. */
         case FUJI_DGRP_MENUCOM_ITEM: return value >= PRO_ITEM_VAL_BASE && value <= PRO_ITEM_VAL_LAST &&
                                             (!mode_offered(value - PRO_ITEM_VAL_BASE) || drive_of_menu(value - PRO_ITEM_VAL_BASE) ||
-                                             fold_of_menu(value - PRO_ITEM_VAL_BASE) || value == PRO_ITEM_VAL_BASE + PRO_MENU_STARLIGHT_MODE ||
+                                             fold_of_menu(value - PRO_ITEM_VAL_BASE) || menu_closed(value - PRO_ITEM_VAL_BASE) ||
+                                             value == PRO_ITEM_VAL_BASE + PRO_MENU_STARLIGHT_MODE ||
                                              value == PRO_ITEM_VAL_BASE + PRO_MENU_SOFT_SLEEP OR_NO_CLARITY_ROW(value)
                                              OR_NO_RECORD_ROW(value) OR_NO_ES_SHORT_ROW(value) OR_NO_LCD_ROW(value));
 #ifndef PRO_CLARITY_AHEAD
@@ -2733,6 +2794,14 @@ static uint32_t menu_option_available(uint32_t idx, uint32_t val) {
         return cube_supported() && g_pro_card_reader && pro_card_lut_ready() && val < pro_card_lut_count();
     if (idx == PRO_MENU_LUT_FOLDER)
         return cube_supported() && g_pro_card_reader && val < PRO_CARD_LUT_FOLDERS;
+    if (idx >= PRO_MENU_TFN1_FOLDER && idx <= PRO_MENU_TFN4_FILE) {
+        if (!cube_supported() || !g_pro_card_reader) return 0u;
+        if (!(idx & 1u)) return val < PRO_CARD_LUT_FOLDERS;          /* folder: even ids 58, 60, 62, 64 */
+        if (!val) return 1u;                                        /* OFF keeps the stock T-Fn */
+        return pro_card_lut_ready() &&
+               pro_card_lut_folder() == gfx_pro_native_menus_get_val(idx - 1u) &&
+               val - 1u < pro_card_lut_count();
+    }
     if ((idx == PRO_MENU_CUSTOM_RECIPES && val == 3u) || (idx == PRO_MENU_ADAPTED_LENSES && val))
         return g_pro_card_reader;
     if (idx == PRO_MENU_FLOG2_GAMUT && val == 7u)
@@ -2791,11 +2860,6 @@ static uint32_t blocked_by(uint32_t idx, uint32_t val) {
     if (!capture_mode(idx)) return PRO_NO_MENU;
     if (mf != PRO_MF_OFF) return k_mf_row[mf];
 #endif
-    if (idx == PRO_MENU_LIVE_GND) {
-        const uint32_t es = es_effect(gfx_pro_native_menus_get_val(PRO_MENU_ES_FAST_PRESHOT));
-        if (es) return es & 2u ? BY_PRE : PRO_MENU_ES_FAST_PRESHOT;
-        if (!gnd_drive()) return BY_DRIVE;
-    }
     return PRO_NO_MENU;
 }
 
@@ -2935,11 +2999,13 @@ uint32_t gfx_pro_hook_menu_pred(uint16_t disp_grp, uint32_t item_val, uint32_t *
 
 /* Hook 2: menu_get @ 0x021697E4 — u32(u16 disp_grp) */
 static uint32_t card_kind(uint32_t idx) {
-    return idx == PRO_MENU_CUSTOM_3D_LUT || idx == PRO_MENU_LUT_FILE || idx == PRO_MENU_LUT_FOLDER ? PRO_CARD_LUT : idx == PRO_MENU_CUSTOM_RECIPES ? PRO_CARD_RECIPE :
+    return idx == PRO_MENU_CUSTOM_3D_LUT || idx == PRO_MENU_LUT_FILE || idx == PRO_MENU_LUT_FOLDER ||
+           (idx >= PRO_MENU_TFN1_FILE && idx <= PRO_MENU_TFN4_FILE && (idx & 1u)) ? PRO_CARD_LUT : idx == PRO_MENU_CUSTOM_RECIPES ? PRO_CARD_RECIPE :
            idx == PRO_MENU_ADAPTED_LENSES ? PRO_CARD_LENS : idx == PRO_MENU_FLOG2_GAMUT ? PRO_CARD_LOG : PRO_CARD_KINDS;
 }
 static void lut_show_names(void);
-static void lut_boot_take(void);
+void gfx_pro_lut_boot_poll(void);
+void gfx_pro_tfn_lut_poll(void);
 static void lut_folder_restore(void);
 static uint32_t card_lut_slot(uint32_t group, uint32_t val, uint32_t slot);
 #include "pro_menu_cancel.inc"
@@ -2981,6 +3047,10 @@ uint32_t gfx_pro_hook_menu_get(uint16_t disp_grp, uint32_t *out_ret) {
 
     if (is_pro_dgrp(disp_grp)) {
         uint32_t idx = (uint32_t)(disp_grp - PRO_DGRP_BASE);
+        if (idx == PRO_MENU_LUT_FILE || idx == PRO_MENU_LUT_FOLDER)
+            pro_card_lut_set_folder(gfx_pro_native_menus_get_val(PRO_MENU_LUT_FOLDER));
+        else if (idx >= PRO_MENU_TFN1_FILE && idx <= PRO_MENU_TFN4_FILE && (idx & 1u))
+            pro_card_lut_set_folder(gfx_pro_native_menus_get_val(idx - 1u));
         uint32_t val = gfx_pro_native_menus_get_val(idx), other = joined_menu(idx);
         if (drive_of_menu(idx)) val = drive_value(drive_of_menu(idx));
         else if (other != PRO_NO_MENU && gfx_pro_native_menus_get_val(other))
@@ -3225,10 +3295,53 @@ static void nd_wins(void) {
 static uint8_t s_lut_slot = 0xFFu;                          /* which card cube is in memory, 0xFF = none */
 static char s_lut_loaded[PRO_CARD_LUT_LEAF];                /* the file name that is in memory */
 
-static void lut_boot_take(void) {
+/* 1 when the start-up table may be published. Not while live view is drawing,
+ * and not during a photo. Shooting UI cannot restart live view, so the next stock start takes the table.
+ * A choice on the shooting screen does not wait for this: that path loads the table into the picture itself. */
+static uint32_t lut_may_publish(void) {
+#if defined(__arm__)
+    if (*(const volatile uint8_t *)0x01B08A24u == 0u &&
+        (*(const volatile uint32_t *)0xFFFA9008u & 0x10u) != 0u) return 0u;
+    return ((uint32_t (*)(void))0x0210098Cu)() != 0u;
+#else
+    return 1u;
+#endif
+}
+
+/* Official film lists keep their own live look. Opening one is not a cue to hang the start-up table. */
+static uint32_t film_list_open(void) {
+#if defined(__arm__)
+    uint32_t list = *(const volatile uint32_t *)0x01B07E7Cu;
+    const FujiMenuTable *t;
+    uint16_t grp;
+    if (*(const volatile uint8_t *)0x01B08A24u == 0u) return 0u;
+    if ((list & 3u) || !((list >= 0x00860000u && list < 0x0089F000u) ||
+                         (list >= 0x01000000u && list < 0x04000000u))) return 0u;
+    t = (const FujiMenuTable *)(uintptr_t)list;
+    if (t->menu_type == 3u) return 1u;                      /* FSIM / Fn film list */
+    grp = t->disp_grp;
+    return is_film_sim_group(grp) ||
+           grp == FUJI_DGRP_FILM_SIM_ACROS || grp == FUJI_DGRP_FILM_SIM_MONO ||
+           grp == FUJI_DGRP_MOV_FILM_SIM_ACROS || grp == FUJI_DGRP_MOV_FILM_SIM_MONO;
+#else
+    return 0u;
+#endif
+}
+
+void gfx_pro_lut_boot_poll(void) {
     uint32_t boot = pro_card_lut_boot_slot();
+    uint32_t mode;
     const char *leaf;
     if (!boot || s_lut_slot != 0xFFu) return;
+    mode = gfx_pro_native_menus_get_val(PRO_MENU_CUSTOM_3D_LUT);
+    if (mode != 1u && mode != 2u) {                         /* a stock film or another look is already chosen */
+        if (pro_card_lut_pending()) pro_card_lut_drop_pending();
+        return;
+    }
+    if (film_list_open()) return;
+    if (!lut_may_publish()) return;
+    if (pro_card_lut_pending()) pro_card_lut_publish();
+    else if (!(gfx_pro_hwlut_card_lut && gfx_pro_hwlut_card_lut())) return;
     leaf = pro_card_lut_leaf(boot - 1u);
     s_lut_slot = (uint8_t)(boot - 1u);
     if (leaf) {
@@ -3236,7 +3349,6 @@ static void lut_boot_take(void) {
         for (; leaf[i] && i + 1u < sizeof s_lut_loaded; ++i) s_lut_loaded[i] = leaf[i];
         s_lut_loaded[i] = 0;
     } else s_lut_loaded[0] = 0;
-    refresh_live_view();
 }
 
 static void lut_show_names(void) {
@@ -3258,17 +3370,32 @@ static void lut_show_names(void) {
     }
     for (k = 0u; k < n; ++k) {
         if (!pro_card_lut_shown(k, g_lut_show[k], PRO_CARD_LUT_LEAF)) g_lut_show[k][0] = 0;
-        if (g_child_tables[PRO_MENU_LUT_FILE].props48) {
+        if (pro_card_lut_folder() == gfx_pro_native_menus_get_val(PRO_MENU_LUT_FOLDER) &&
+            g_child_tables[PRO_MENU_LUT_FILE].props48) {
             FujiMenuItemProps *prp = (FujiMenuItemProps *)&g_child_tables[PRO_MENU_LUT_FILE].props48[k];
+            prp->w[1] = (uint32_t)(uintptr_t)g_lut_show[k];
+            prp->w[2] = (uint32_t)(uintptr_t)g_lut_show[k];
+        }
+        for (uint32_t t = 0u; t < 4u; ++t) {
+            uint32_t file = PRO_MENU_TFN1_FILE + t * 2u;
+            if (pro_card_lut_folder() != gfx_pro_native_menus_get_val(file - 1u) || !g_child_tables[file].props48) continue;
+            FujiMenuItemProps *prp = (FujiMenuItemProps *)&g_child_tables[file].props48[k + 1u];
             prp->w[1] = (uint32_t)(uintptr_t)g_lut_show[k];
             prp->w[2] = (uint32_t)(uintptr_t)g_lut_show[k];
         }
     }
     g_lut_shown = (uint8_t)n;
     pro_clean_dcache_range((uintptr_t)g_lut_show, sizeof g_lut_show);
-    if (g_child_tables[PRO_MENU_LUT_FILE].props48)
+    if (pro_card_lut_folder() == gfx_pro_native_menus_get_val(PRO_MENU_LUT_FOLDER) &&
+        g_child_tables[PRO_MENU_LUT_FILE].props48)
         pro_clean_dcache_range((uintptr_t)g_child_tables[PRO_MENU_LUT_FILE].props48,
                                n * (uint32_t)sizeof(FujiMenuItemProps));
+    for (uint32_t t = 0u; t < 4u; ++t) {
+        uint32_t file = PRO_MENU_TFN1_FILE + t * 2u;
+        if (pro_card_lut_folder() == gfx_pro_native_menus_get_val(file - 1u) && g_child_tables[file].props48)
+            pro_clean_dcache_range((uintptr_t)g_child_tables[file].props48,
+                                   (n + 1u) * (uint32_t)sizeof(FujiMenuItemProps));
+    }
 }
 
 static void lut_file_path(char *path, uint32_t slot) {
@@ -3293,12 +3420,141 @@ static void lut_file_path(char *path, uint32_t slot) {
     path[i] = 0;
 }
 
+static uint8_t s_tfn_wait;                                  /* T-Fn swipe whose file is still on its way, 1..4 */
+
+void gfx_pro_lut_enable(void) {
+    uint32_t mode = gfx_pro_native_menus_get_val(PRO_MENU_CUSTOM_3D_LUT);
+    if (mode == 1u || mode == 2u) return;
+    leave_log();
+    __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_CUSTOM_3D_LUT], 2u, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_pro_menu_state.pro_film_sim_mode, 0u, __ATOMIC_RELEASE);
+}
+
+void gfx_pro_lut_mark(uint32_t folder, uint32_t slot) {
+    if (folder >= PRO_CARD_LUT_FOLDERS) folder = 0u;
+    if (slot >= PRO_CARD_LUT_MAX) slot = 0u;
+    __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_LUT_FOLDER], (uint8_t)folder, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_LUT_FILE], (uint8_t)slot, __ATOMIC_RELEASE);
+    s_lut_slot = (uint8_t)slot;
+    pro_card_look_dirty();
+}
+
+void gfx_pro_look_restore(uint32_t lut, uint32_t folder, uint32_t opacity,
+                          uint32_t tfn3_folder, uint32_t tfn3_file) {
+    pro_menu_ensure_state_init();
+    if (lut > 2u) lut = 2u;
+    if (folder >= PRO_CARD_LUT_FOLDERS) folder = 0u;
+    if (opacity > 100u) opacity = 100u;
+    if (tfn3_folder >= PRO_CARD_LUT_FOLDERS) tfn3_folder = 0u;
+    if (tfn3_file > 64u) tfn3_file = 0u;
+    __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_CUSTOM_3D_LUT], (uint8_t)lut, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_LUT_FOLDER], (uint8_t)folder, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_LUT_OPACITY], (uint8_t)(100u - opacity), __ATOMIC_RELEASE);
+    __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_TFN3_FOLDER], (uint8_t)tfn3_folder, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_TFN3_FILE], (uint8_t)tfn3_file, __ATOMIC_RELEASE);
+    if (lut == 1u || lut == 2u) {
+        leave_log();
+        __atomic_store_n(&g_pro_menu_state.pro_film_sim_mode, 0u, __ATOMIC_RELEASE);
+    }
+}
+
+void gfx_pro_look_file_slot(uint32_t slot) {
+    if (slot >= PRO_CARD_LUT_MAX) slot = 0u;
+    __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_LUT_FILE], (uint8_t)slot, __ATOMIC_RELEASE);
+}
+
+uint32_t gfx_pro_lut_opacity_pct(void) {
+    uint32_t drop;
+    pro_menu_ensure_state_init();
+    drop = __atomic_load_n(&g_pro_menu_state.values[PRO_MENU_LUT_OPACITY], __ATOMIC_ACQUIRE);
+    return drop > 100u ? 100u : 100u - drop;
+}
+
+void gfx_pro_lut_opacity_set_pct(uint32_t pct, uint32_t save) {
+    uint32_t drop;
+    extern void pro_card_lut_show(void);
+    extern void gfx_pro_lut_apply_live(void) __attribute__((weak));
+    extern void gfx_pro_lut_need_live(void) __attribute__((weak));
+    if (pct > 100u) pct = 100u;
+    drop = 100u - pct;
+    pro_menu_ensure_state_init();
+    if (__atomic_load_n(&g_pro_menu_state.values[PRO_MENU_LUT_OPACITY], __ATOMIC_ACQUIRE) == (uint8_t)drop) {
+        if (save) pro_card_look_dirty();
+        return;
+    }
+    __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_LUT_OPACITY], (uint8_t)drop, __ATOMIC_RELEASE);
+    pro_card_lut_show();
+    if (gfx_pro_lut_apply_live) gfx_pro_lut_apply_live();
+    if (gfx_pro_lut_need_live) gfx_pro_lut_need_live();
+    if (save) pro_card_look_dirty();
+}
+
+/* 1 when this swipe is taken. Swipe down opens the LUT box. Swipe left opens the curve.
+ * The other swipes load the file assigned to that T-Fn. OFF keeps the stock T-Fn. */
+uint32_t gfx_pro_tfn_lut(uint32_t slot) {
+    uint32_t which, file, folder, mode;
+    if (slot < 4u || slot > 7u) return 0u;
+    if (slot == 5u) {
+        extern uint32_t gfx_pro_curve_swipe(void);
+        return gfx_pro_curve_swipe();
+    }
+    if (!cube_supported() || !g_pro_card_reader) return 0u;
+    if (slot == 7u) {
+        extern uint32_t gfx_pro_lut_pick_swipe(void);
+        extern void gfx_pro_curve_close(void) __attribute__((weak));
+        if (gfx_pro_curve_close) gfx_pro_curve_close();
+        return gfx_pro_lut_pick_swipe();
+    }
+    which = slot - 4u;
+    file = gfx_pro_native_menus_get_val(PRO_MENU_TFN1_FILE + which * 2u);
+    if (!file) return 0u;
+    folder = gfx_pro_native_menus_get_val(PRO_MENU_TFN1_FOLDER + which * 2u);
+    mode = gfx_pro_native_menus_get_val(PRO_MENU_CUSTOM_3D_LUT);
+    if (mode != 1u && mode != 2u) {
+        leave_log();
+        __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_CUSTOM_3D_LUT], 2u, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_pro_menu_state.pro_film_sim_mode, 0u, __ATOMIC_RELEASE);
+    }
+    s_tfn_wait = (uint8_t)(which + 1u);
+    pro_card_lut_tfn(folder, file - 1u);
+    gfx_pro_tfn_lut_poll();
+    return 1u;
+}
+
+void gfx_pro_tfn_lut_poll(void) {
+    uint32_t done, which, file, folder;
+    if (!s_tfn_wait) return;
+    done = pro_card_lut_tfn_done();
+    if (!done) return;
+#if defined(__arm__)
+    if (done == 1u && ((uint32_t (*)(void))0x0210098Cu)() == 0u) return; /* attach when the photo is saved */
+#endif
+    which = (uint32_t)s_tfn_wait - 1u;
+    s_tfn_wait = 0u;
+    if (done != 1u) return;
+    file = gfx_pro_native_menus_get_val(PRO_MENU_TFN1_FILE + which * 2u);
+    folder = gfx_pro_native_menus_get_val(PRO_MENU_TFN1_FOLDER + which * 2u);
+    if (!file) return;
+    if (pro_card_lut_pending()) pro_card_lut_publish();
+    __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_LUT_FOLDER], (uint8_t)folder, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_LUT_FILE], (uint8_t)(file - 1u), __ATOMIC_RELEASE);
+    s_lut_slot = (uint8_t)(file - 1u);
+    pro_card_look_dirty();
+    {
+        extern void gfx_pro_lut_apply_live(void) __attribute__((weak));
+        extern void gfx_pro_lut_need_live(void) __attribute__((weak));
+        if (gfx_pro_lut_apply_live) gfx_pro_lut_apply_live();
+        if (gfx_pro_lut_need_live) gfx_pro_lut_need_live();
+    }
+}
+
 /* Drop the names and the cube of the folder just left. Then list the new one, and load its first file when a LUT is on. */
 static void lut_folder_leave(void) {
     g_lut_shown = 0xFFu;
     s_lut_slot = 0xFFu;
     s_lut_loaded[0] = 0;
-    if (gfx_pro_hwlut_set_card_lut) gfx_pro_hwlut_set_card_lut(0);
+    pro_card_lut_drop_pending();
+    pro_card_lut_clear();
     refresh_live_view();
 }
 
@@ -3389,6 +3645,13 @@ static uint32_t prepare_option(uint32_t idx, uint32_t val) {
         (void)lut_folder_load(0u);
         return 1u;
     }
+    if (idx >= PRO_MENU_TFN1_FOLDER && idx <= PRO_MENU_TFN4_FOLDER && !(idx & 1u)) {
+        if (gfx_pro_native_menus_get_val(idx) != val)
+            __atomic_store_n(&g_pro_menu_state.values[idx + 1u], 0u, __ATOMIC_RELEASE);
+        return 1u;
+    }
+    if (idx >= PRO_MENU_TFN1_FILE && idx <= PRO_MENU_TFN4_FILE && (idx & 1u))
+        return 1u;
 #ifdef PRO_USB_DIAGNOSTICS
     if (idx == PRO_MENU_USB_DIAG) return pro_usb_diag_select(val);
 #endif
@@ -3470,7 +3733,19 @@ MENU_STORE(uint16_t disp_grp, uint32_t item_val) {
         if (s_opening && card_kind(idx) < PRO_CARD_KINDS && pro_card_row(card_kind(idx))) {
         } else if (prepare_option(idx, item_val)) {
             uint32_t saved = idx == PRO_MENU_ASYNC_CLARITY && item_val ? CLARITY_AHEAD_SAVED : item_val;
+            if (idx == PRO_MENU_LUT_OPACITY) saved = item_val * 10u; /* menu step 0 is 100%, stored as the drop from 100 */
             __atomic_store_n(&g_pro_menu_state.values[idx], (uint8_t)saved, __ATOMIC_RELEASE);
+            if (idx == PRO_MENU_LUT_OPACITY) {
+                extern void pro_card_lut_show(void);
+                extern void gfx_pro_lut_apply_live(void) __attribute__((weak));
+                extern void gfx_pro_lut_need_live(void) __attribute__((weak));
+                pro_card_lut_show();
+                if (gfx_pro_lut_apply_live) gfx_pro_lut_apply_live();
+                if (gfx_pro_lut_need_live) gfx_pro_lut_need_live();
+            }
+            if (idx == PRO_MENU_CUSTOM_3D_LUT || idx == PRO_MENU_LUT_FILE || idx == PRO_MENU_LUT_FOLDER ||
+                idx == PRO_MENU_LUT_OPACITY || idx == PRO_MENU_TFN3_FOLDER || idx == PRO_MENU_TFN3_FILE)
+                pro_card_look_dirty();
 #ifdef PRO_LIVE_CROP
             if (idx == PRO_MENU_PRO_FN_SHORTCUTS) {
                 extern volatile uint8_t pro_crop_level;
@@ -3481,8 +3756,11 @@ MENU_STORE(uint16_t disp_grp, uint32_t item_val) {
             if (item_val && (idx == PRO_MENU_SHUTTER_ANGLE || idx == PRO_MENU_SYNCHRO_SCAN))
                 __atomic_store_n(&g_pro_menu_state.values[idx ^ PRO_MENU_SHUTTER_ANGLE ^ PRO_MENU_SYNCHRO_SCAN], 0u,
                                  __ATOMIC_RELEASE);
-            __atomic_or_fetch(&g_pro_menu_state.dirty_mask[idx >> 5],
-                              (1u << (idx & 31u)), __ATOMIC_RELAXED);
+            if (idx < 64u)
+                __atomic_or_fetch(&g_pro_menu_state.dirty_mask[idx >> 5],
+                                  (1u << (idx & 31u)), __ATOMIC_RELAXED);
+            else
+                __atomic_or_fetch(&g_pro_menu_state.dirty_hi, 1u << (idx - 64u), __ATOMIC_RELAXED);
             __atomic_add_fetch(&g_pro_menu_state.commit_count, 1u, __ATOMIC_RELAXED);
 
             /* Live orthogonal UI theme updates (zero reboot needed!) */
@@ -3549,6 +3827,7 @@ MENU_STORE(uint16_t disp_grp, uint32_t item_val) {
             __atomic_store_n(PRO_FSIM_LAST_BASE_PTR, (uint8_t)next_base, __ATOMIC_RELEASE);
             __atomic_store_n(&g_pro_menu_state.pro_film_sim_mode, (uint8_t)item_val, __ATOMIC_RELEASE);
             __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_CUSTOM_3D_LUT], 0u, __ATOMIC_RELEASE);
+            pro_card_look_dirty();
             __atomic_add_fetch(&g_pro_menu_state.commit_count, 1u, __ATOMIC_RELAXED);
             pro_menu_dmb_sy();
             handled = (next_base == 0u) ? 2u : 3u;
@@ -3561,6 +3840,7 @@ MENU_STORE(uint16_t disp_grp, uint32_t item_val) {
             __atomic_store_n(PRO_FSIM_LAST_BASE_PTR, (uint8_t)(item_val == 0u ? 0u : 1u), __ATOMIC_RELEASE);
             __atomic_store_n(&g_pro_menu_state.pro_film_sim_mode, 0u, __ATOMIC_RELEASE);
             __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_CUSTOM_3D_LUT], 0u, __ATOMIC_RELEASE);
+            pro_card_look_dirty();
             pro_menu_dmb_sy();
             handled = 0u;
         }
@@ -3572,6 +3852,7 @@ MENU_STORE(uint16_t disp_grp, uint32_t item_val) {
         __atomic_store_n(PRO_FSIM_LAST_BASE_PTR, 1u, __ATOMIC_RELEASE);
         __atomic_store_n(&g_pro_menu_state.pro_film_sim_mode, 0u, __ATOMIC_RELEASE);
         __atomic_store_n(&g_pro_menu_state.values[PRO_MENU_CUSTOM_3D_LUT], 0u, __ATOMIC_RELEASE);
+        pro_card_look_dirty();
         pro_menu_dmb_sy();
         handled = 0u;
     } else if (disp_grp == FUJI_DGRP_FACE_EYE || disp_grp == FUJI_DGRP_MOV_FACE_EYE) {
@@ -3783,7 +4064,25 @@ MENU_STORE(uint16_t disp_grp, uint32_t item_val) {
     gfx_pro_guard_hook_exit(PRO_GUARD_SLOT_MENU);
     if (pro_bank_rest && (disp_grp == PRO_DGRP_BASE + PRO_MENU_CUSTOM_3D_LUT || disp_grp == PRO_DGRP_BASE + PRO_MENU_FLOG2_GAMUT))
         pro_bank_rest();
-    if (look_now() != look || pro_card_applying()) refresh_live_view();   /* the stock film below may stay the same, and so may the row when a new file is in use */
+    if (look_now() != look || pro_card_applying()) {
+        /* Asking for a new picture stops the shooting view until the next start.
+         * RA, FC, W+ and 3D keep the stock film, so load the new table into the picture already showing. */
+        uint32_t custom = ((look | look_now()) >> 8) & 0xFFFFu;   /* our film, 3D LUT or log, before or after */
+        extern void gfx_pro_lut_apply_live(void) __attribute__((weak));
+#if defined(__arm__)
+        if (custom && ((*(const volatile uint32_t *)0xFFFA9008u & 0x10u) != 0u) && gfx_pro_lut_apply_live)
+            gfx_pro_lut_apply_live();
+        else
+#endif
+            refresh_live_view();
+        (void)custom;
+    }
+    if (look_now() != look || pro_card_applying() || is_film_sim_group(disp_grp) ||
+        disp_grp == FUJI_DGRP_FILM_SIM_ACROS || disp_grp == FUJI_DGRP_FILM_SIM_MONO ||
+        disp_grp == FUJI_DGRP_MOV_FILM_SIM_ACROS || disp_grp == FUJI_DGRP_MOV_FILM_SIM_MONO) {
+        extern void gfx_pro_lut_need_live(void) __attribute__((weak));
+        if (gfx_pro_lut_need_live) gfx_pro_lut_need_live();
+    }
     return handled;
 }
 

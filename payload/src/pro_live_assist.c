@@ -24,7 +24,6 @@
 #include "pro_native_menus.h"
 #include "pro_surround_crop.h"
 #include "pro_telemetry_level_hud.h"
-#include "pro_toplcd_hud.h"
 #include "pro_live_assist.h"
 #ifdef PRO_MOVIE_RAW
 #include "pro_movie_raw.h"
@@ -33,6 +32,7 @@
 #include "pro_ui_style.h"
 #include "pro_live_zones.h"
 #include "pro_play_preview.h"
+#include "pro_room.h"
 #ifdef PRO_RECDIAG
 #include "pro_recdiag.h"
 #endif
@@ -40,6 +40,21 @@
 typedef uint32_t u32;
 typedef uint16_t u16;
 typedef uint8_t u8;
+#if !defined(PRO_HOST_TEST)
+ProZoneState g_pro_zones;
+int gfx_pro_zones_open(void) { return 0; }
+void gfx_pro_zones_close(void) {}
+int gfx_pro_zones_update(u32 mode, int (*more)(void)) { (void)mode; (void)more; return 0; }
+u32 gfx_pro_zones_draw(u32 src, u32 pitch, u32 w, u32 h, u32 j, int (*more)(void)) {
+    (void)src; (void)pitch; (void)w; (void)h; (void)more; return j;
+}
+u32 gfx_pro_zones_map(void) { return 0; }
+u32 gfx_pro_zones_rgb(u32 level) { (void)level; return 0; }
+u32 gfx_pro_zones_ev_rgb(int stop) { (void)stop; return 0; }
+u32 pro_surround_calc_rect(int32_t fb_w, int32_t fb_h, u32 aspect, u32 crop, ProSurroundCropRect *out) {
+    (void)fb_w; (void)fb_h; (void)aspect; (void)crop; (void)out; return 0;
+}
+#endif
 #define RD8(a)  (*(const volatile u8 *)(a))
 #define RD16(a) (*(const volatile u16 *)(a))
 #define RD32(a) (*(const volatile u32 *)(a))
@@ -140,7 +155,7 @@ static struct {
     short prof[2][2][128];
     u32 lo, pitch, w, h, tick_scope, tick_move;
     u8 cur, primed;
-} V;
+} V PRO_ROOM_SCRATCH;
 
 /* Refresh of the coloured picture. pic and tick_pic are written by the display
  * interrupt: the picture last shown, and when it changed. So are shown, the
@@ -1626,6 +1641,16 @@ void gfx_pro_assist_clear(int x, int y, int w, int h) {
     VG_CLEAR(x, y, w, h);
     if (!(x | y) && ((w == 1024 && h == 768) || (w == 1280 && h == 960))) {
         compose(w, h);
+#if defined(PRO_HOST_TEST)
+        (void)0;
+#else
+        {
+            extern void gfx_pro_lut_pick_vg(int w, int h);
+            extern void gfx_pro_curve_vg(int w, int h);
+            gfx_pro_lut_pick_vg(w, h);
+            gfx_pro_curve_vg(w, h);
+        }
+#endif
     }
 }
 
@@ -1716,6 +1741,14 @@ __attribute__((naked)) int gfx_pro_assist_lock(void) {
 #endif
 
 int gfx_pro_assist_wait(u32 box_id, void *msg, int timeout) {
+    u32 pick = 0;
+#if !defined(PRO_HOST_TEST)
+    {
+        extern uint32_t gfx_pro_lut_pick_need_frame(void);
+        extern uint32_t gfx_pro_curve_need_frame(void);
+        pick = gfx_pro_lut_pick_need_frame() | gfx_pro_curve_need_frame();
+    }
+#endif
     if (pro_assist_own) { pro_assist_own = 0; SEM_POST(VG_LOCK); }   /* stock did not start that frame */
     if (Q.want) {
         Q.want = 0;
@@ -1723,10 +1756,18 @@ int gfx_pro_assist_wait(u32 box_id, void *msg, int timeout) {
         if (e != -50) { if (!pro_assist_own) Q.want = 1; return e; }      /* stock's message first, then ours */
         Q.drawn = 0;
     }
-    if (!Q.on) return MBX_RECV(box_id, msg, timeout);      /* a tail call */
+    if (!Q.on && !pick) return MBX_RECV(box_id, msg, timeout);      /* a tail call */
     for (int waited = 0;;) {
         if (going_down()) { g_pro_assist.zone = 0; return MBX_RECV(box_id, msg, timeout); }
-        int stale = 0, each = Q.period ? Q.period : 500, step;
+#if !defined(PRO_HOST_TEST)
+        {
+            extern uint32_t gfx_pro_lut_pick_need_frame(void);
+            extern uint32_t gfx_pro_curve_need_frame(void);
+            pick = gfx_pro_lut_pick_need_frame() | gfx_pro_curve_need_frame();
+        }
+        if (!Q.on && !pick) return MBX_RECV(box_id, msg, timeout);
+#endif
+        int stale = 0, each = Q.period ? Q.period : (pick ? 33 : 500), step;
         if (Q.mode) {                                           /* only changes when this task draws */
             recolour();
             stale = Q.built != g_pro_zones.builds;              /* legend out of date */
@@ -1738,6 +1779,13 @@ int gfx_pro_assist_wait(u32 box_id, void *msg, int timeout) {
         waited += step;
         if (waited < each) continue;
         waited = 0;
-        if ((Q.period || !Q.drawn || stale) && (e = own_frame(box_id, msg)) != -50) return e;
+        if ((Q.period || !Q.drawn || stale || pick) && (e = own_frame(box_id, msg)) != -50) return e;
+#if !defined(PRO_HOST_TEST)
+        {
+            extern uint32_t gfx_pro_lut_pick_need_frame(void);
+            extern uint32_t gfx_pro_curve_need_frame(void);
+            pick = gfx_pro_lut_pick_need_frame() | gfx_pro_curve_need_frame();
+        }
+#endif
     }
 }

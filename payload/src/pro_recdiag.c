@@ -16,8 +16,7 @@ void pro_recdiag_reset(void) {
     volatile uint32_t *p = (volatile uint32_t *)(void *)&D;
     D.active = 0u;
     for (uint32_t i = 1; i < sizeof(ProRecDiag) / 4u; ++i) p[i] = 0u;
-    if (pro_gate_selected((const uint8_t *)(uintptr_t)PRO_GATE_BLOCK) == PRO_GATE_TABLE_FULL ||
-        pro_gate_selected((const uint8_t *)(uintptr_t)PRO_GATE_BLOCK) == PRO_GATE_TABLE_FULL_45)
+    if (pro_gate_selected((const uint8_t *)(uintptr_t)PRO_GATE_BLOCK) == PRO_GATE_TABLE_FULL)
         D.active = 1u;
 }
 

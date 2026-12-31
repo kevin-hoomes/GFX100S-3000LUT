@@ -6,7 +6,9 @@
  * The row says LOADING and the old choice stays. A finished file only sets a mark. No task is called and no event is
  * sent: the UI task sees the mark the next time stock asks it for a menu value, which stock does after every key and
  * when the menu closes, and repeats the choice, this time with the file in memory. While a list is open that BACK
- * can still cancel, it waits. So a new file never replaces the old one before the list has been left. */
+ * can still cancel, it waits. So a new file never replaces the old one before the list has been left.
+ * The start-up file and a T-Fn swipe file stay unpublished until the shooting UI task takes them. The loader
+ * only reads and cache-cleans the spare table. */
 #ifndef PRO_CARD_LOAD_H
 #define PRO_CARD_LOAD_H
 #include <stdint.h>
@@ -34,6 +36,13 @@ const char *pro_card_lut_leaf(uint32_t slot); /* name as the card stored it, or 
 uint32_t pro_card_lut_shown(uint32_t slot, char *out, uint32_t cap); /* name for the menu */
 void pro_card_lut_boot(void);           /* shooting screen: load the first LUT of LT1 while CUSTOM 3D LUT is on */
 uint32_t pro_card_lut_boot_slot(void);  /* slot + 1 once that file is in memory, else 0 */
+void pro_card_lut_tfn(uint32_t folder, uint32_t slot); /* swipe: list that folder and load that file */
+uint32_t pro_card_lut_tfn_done(void);  /* 1 once that swipe file is in memory, 2 if it failed, else 0 */
+uint32_t pro_card_lut_pending(void);    /* 1 while a boot or swipe table is in memory and not yet published */
+void pro_card_lut_publish(void);        /* UI task: publish that table. Does nothing while none is pending */
+void pro_card_lut_drop_pending(void);   /* UI task: a later menu choice replaces the pending table */
+void pro_card_lut_show(void);           /* UI task: mix the loaded table by LUT OPACITY and publish it */
+void pro_card_lut_clear(void);          /* UI task: drop the loaded table */
 void pro_card_bad(uint32_t kind);       /* the text makes no sense */
 void pro_card_drop(uint32_t kind);      /* the user picked something else */
 void pro_card_asked(uint32_t *number);  /* one number for each kind: what is on its way now */
@@ -43,6 +52,9 @@ uint32_t pro_card_recent(uint32_t kind); /* the file was chosen a moment ago: th
 uint32_t pro_card_row(uint32_t kind);   /* PRO_CARD_NONE to PRO_CARD_LOADING */
 uint32_t pro_card_due(void);            /* not 0: ask pro_card_apply */
 void pro_card_apply(uint32_t menu_closed);
+void pro_card_look_dirty(void);         /* UI task: LUT, opacity, T-Fn3 or curve changed */
+void pro_card_look_poll(void);          /* UI task: write the slot 1 look file when the card is free */
+const char *pro_card_look_file(void);   /* saved .CUB name, or 0 */
 
 /* Replaces the receive call of the load-test task at 0x012E4330. */
 uint32_t gfx_pro_card_receive(uint32_t queue, void *msg, uint32_t wait);

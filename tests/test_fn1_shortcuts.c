@@ -48,10 +48,10 @@ int main(void) {
     assert(fn1_handle(1, screenshot));
     assert(shots == 1 && !commits);
 
-    const u32 targets[] = {PRO_MENU_GLASS_EFFECT, PRO_MENU_STARLIGHT_MODE, PRO_MENU_SURROUND_VIEW};
-    for (u32 i = 0; i < 3; ++i) {
+    const u32 targets[] = {PRO_MENU_GLASS_EFFECT, PRO_MENU_STARLIGHT_MODE};
+    for (u32 i = 0; i < 2; ++i) {
         selections[PRO_MENU_PRO_FN_SHORTCUTS] = i + 2;
-        u32 id = targets[i], count = i == 2 ? 9 : 2;
+        u32 id = targets[i], count = 2;
         for (u32 j = 0; j < count; ++j) {
             assert(fn1_handle(1, screenshot));
             assert(gfx_pro_fn_tramp_eval_state(&st, i+2, 1, 102, &result));
@@ -61,6 +61,8 @@ int main(void) {
         selections[id] = 1; /* Changed in menu since previous press. */
         assert(fn1_handle(1, screenshot) && selections[id] == 2 % count);
     }
-    assert(shots == 1 && commits == 16);
+    selections[PRO_MENU_PRO_FN_SHORTCUTS] = 4;
+    assert(!fn1_handle(1, screenshot));
+    assert(shots == 1 && commits == 6);
     return 0;
 }

@@ -104,6 +104,9 @@ OS_SOURCES: Tuple[str, ...] = (
     "pro_shutter_release.c",
     "pro_hw_lut_rawconv.c",
     "pro_card_load.c",
+    "pro_look_cfg.c",
+    "pro_lut_pick.c",
+    "pro_curve.c",
     "pro_natural_color_isp.c",
     "pro_natcolor_convert.c",
     "pro_bank_look.c",
@@ -189,11 +192,13 @@ ROOM_SOURCES: Tuple[str, ...] = (
     "pro_multiframe.c",
     "pro_picture.c",
     "pro_lens.c",
-    "pro_raw_preview.c",
     "pro_live_assist.c",
     "pro_usb_ssd.c",
     "pro_hdr_still.c",
     "pro_uhd_hfr.c",
+    "pro_capture.c",  # the slot is full; this file is small enough for the room
+    "pro_lut_pick.c",
+    "pro_curve.c",
 )
 
 O3_SOURCES: Tuple[str, ...] = (
@@ -210,6 +215,9 @@ SOURCE_DEFINES: Dict[str, Tuple[str, ...]] = {
     "pro_usb_readahead.c": ("-mno-unaligned-access", "-Oz"),
     "pro_message.c": ("-mno-unaligned-access", "-Oz"),
     "pro_card_load.c": ("-mno-unaligned-access", "-Oz", "-DPRO_HWLUT_ENABLE_LIVE_HOOKS=1"),
+    "pro_look_cfg.c": ("-mno-unaligned-access", "-Oz"),
+    "pro_lut_pick.c": ("-mno-unaligned-access", "-Oz"),
+    "pro_curve.c": ("-mno-unaligned-access", "-Oz"),
     "pro_usb_ssd.c": ("-mno-unaligned-access", "-Oz"),
     "pro_stack_series.c": ("-mno-unaligned-access", "-Oz"),
     "pro_capture.c": ("-mno-unaligned-access", "-Oz"),
@@ -1240,7 +1248,7 @@ FEATURES: Dict[str, FeatureGroup] = {
 }
 
 # Groups that no ready-made profile contains.
-LEFT_OUT: Tuple[str, ...] = ("usb_ssd", "held_frames", "series_focus", "soft_sleep", "fhd75", "rate_75p")
+LEFT_OUT: Tuple[str, ...] = ("usb_ssd", "held_frames", "series_focus", "soft_sleep", "fhd75", "rate_75p", "hdr_heif")
 # Two ways to do the same: one owner of the four menu rows.
 EXCLUDES: Tuple[Tuple[str, str], ...] = (("held_frames", "series"),)
 PROFILES: Dict[str, Tuple[str, ...]] = {
@@ -1802,6 +1810,14 @@ def without_left_out(enabled, os_sources, exports, shared, immutable, aapcs, zcl
         gone = lambda n: "_ssd" in n
         os_sources = drop(os_sources, lambda n: n == "pro_usb_ssd.c")
         exports, shared, immutable, aapcs = drop(exports, gone), drop(shared, gone), drop(immutable, gone), blank(aapcs, gone)
+    if "hdr_heif" not in enabled:
+        gone = lambda n: "hdr_still" in n
+        os_sources = drop(os_sources, lambda n: n == "pro_hdr_still.c") + ("pro_hdr_still_stub.c",)
+        exports, shared, aapcs = drop(exports, gone), drop(shared, gone), blank(aapcs, gone)
+    # These overlays and the top-LCD HUD are no longer offered.
+    os_sources = drop(os_sources, lambda n: n in ("pro_live_zones.c", "pro_surround_crop.c", "pro_toplcd_hud.c"))
+    gone = lambda n: "toplcd" in n or n == "g_pro_zones"
+    exports, aapcs = drop(exports, gone), blank(aapcs, gone)
     return os_sources, exports, shared, immutable, aapcs, zclob
 
 

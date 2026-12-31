@@ -543,6 +543,22 @@ SG void gfx_pro_shoot_ui_event(void) {
 #endif
 #endif
     gfx_pro_soft_sleep_ui_event_hook();
+    {
+        extern void gfx_pro_lut_boot_poll(void) __attribute__((weak));
+        extern void gfx_pro_tfn_lut_poll(void) __attribute__((weak));
+        extern void gfx_pro_lut_pick_poll(void) __attribute__((weak));
+        extern void gfx_pro_lut_live_poll(void) __attribute__((weak));
+        extern void gfx_pro_curve_poll(void) __attribute__((weak));
+        extern void gfx_pro_curve_live_poll(void) __attribute__((weak));
+        extern void pro_card_look_poll(void) __attribute__((weak));
+        if (gfx_pro_lut_boot_poll) gfx_pro_lut_boot_poll();
+        if (pro_card_look_poll) pro_card_look_poll();
+        if (gfx_pro_tfn_lut_poll) gfx_pro_tfn_lut_poll();
+        if (gfx_pro_lut_pick_poll) gfx_pro_lut_pick_poll();
+        if (gfx_pro_lut_live_poll) gfx_pro_lut_live_poll();
+        if (gfx_pro_curve_poll) gfx_pro_curve_poll();
+        if (gfx_pro_curve_live_poll) gfx_pro_curve_live_poll();
+    }
 }
 
 /* 0x0239BB00 picks the still sensor request: 1 = 16-bit, 21 = 14-bit. The

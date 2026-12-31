@@ -12,6 +12,7 @@
  * 2.13 ones. Their published 4K60 build uses a 2.12 application image.
  */
 #include "pro_gate_table.h"
+#include "pro_room.h"
 #include <stdint.h>
 
 #define R8(a) (*(volatile uint8_t *)(uintptr_t)(a))
@@ -26,7 +27,7 @@ enum {
     FIRST = 0x5b, LAST = 0x6a, ROW = 0x120
 };
 
-static uint32_t s_half[ROW / 4];
+static uint32_t s_half[ROW / 4] PRO_ROOM_SCRATCH;
 static volatile uint32_t s_active;
 
 static uint32_t uhd_now(void) {

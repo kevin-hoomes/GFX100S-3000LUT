@@ -11,7 +11,7 @@ enum ProMfMode { PRO_MF_OFF, PRO_MF_ND, PRO_MF_DGO, PRO_MF_GND, PRO_MF_STAR, PRO
 #ifdef PRO_HELD_FRAMES
 #define PRO_MF_OFFERED(mode) 1
 #elif defined(PRO_LIVE_GND)
-#define PRO_MF_OFFERED(mode) ((mode) == PRO_MF_OFF || (mode) == PRO_MF_GND)
+#define PRO_MF_OFFERED(mode) ((mode) == PRO_MF_OFF)
 #else
 #define PRO_MF_OFFERED(mode) ((mode) == PRO_MF_OFF)
 #endif

@@ -1,6 +1,3 @@
-# Keep card files byte-identical. CUB files and the two SD BIN files must not
-# be converted by core.autocrlf.
+# Keep LUT files byte-identical. CUB files must not be converted by core.autocrlf.
 *.CUB binary
 *.cub binary
-SD/ffinit.bin binary
-SD/ffboot.bin binary

@@ -152,7 +152,7 @@ def replay(ram, images, slot, dispatch, payload, probe, trial, record_diag=None,
         selected = [arg for pc, arg in events if pc == ALLOCATE]
         expected = 0 if size == 7 else 6
         if size == 8 and rate in (4, 5) and not (
-                gate_43_60 and ((row == 0x20 and rate in (4, 5)) or (row == 0x22 and rate == 5))):
+                gate_43_60 and row == 0x22 and rate == 5):
             expected = 3 if variant in (0, 1, 3) else 4
         assert selected == [expected], (rate, variant, selected)
         assert [arg for pc, arg in events if pc == RESET] == selected
@@ -1344,6 +1344,12 @@ def replay(ram, images, slot, dispatch, payload, probe, trial, record_diag=None,
             assert call(0x025097a0, request) == call(0x0250cf08, request) == 40
             assert call(0x0235c2fc, request) == 16
             assert call(0x02553d9c, request) == 13 and call(0x02554068) == 0
+            assert word(0x023c3e30) == 0x1a000006
+            assert word(0x023e12c4) == 0x1affffd6
+            assert word(0x023e3128) == 0xe3500001 and word(0x023e312c) == 0x9a000003
+            assert word(0x023e7064) == 0xeafffe4b
+            assert word(0x023dc420) == 0xe3500001 and word(0x023dc428) == 0x8affff4f
+            assert word(0x023ddee4) == 0xe3500001 and word(0x023ddeec) == 0x954b3024
             call(0x0239ac0c, request, inp)
             assert struct.unpack('<8I', cpu.mem_read(inp, 32)) == (0, 16, 28, 3920, 0, 44, 2908, 4096)
             cpu.reg_write(UC_ARM_REG_R2, inp)
@@ -1379,6 +1385,26 @@ def replay(ram, images, slot, dispatch, payload, probe, trial, record_diag=None,
                         assert d[6:14] == (3887, 0, 2975, 0, 0, 3878, 0, 2934), d
                         assert d[14:] == ((w, h) if channel else (3840, 2880)), d
                         assert d[3:5] == ((step, step) if channel else (4121, 4121)), d
+        # Contrast AF still reads request 202. Mode 4 recording keeps the
+        # 3868 x 2896 window; request 202 stays the stock 3882 x 970 AF view.
+        cpu.ctl_remove_cache(0x0239a17c, 0x0239a280)
+        af = OUT + 0x60200
+        cpu.reg_write(UC_ARM_REG_R2, af)
+        call(0x0239a17c, 91, 0)
+        assert struct.unpack('<4I', cpu.mem_read(af, 16))[2:] == (2896, 3868)
+        cpu.reg_write(UC_ARM_REG_R2, af)
+        call(0x0239a17c, 0xca, 0)
+        assert struct.unpack('<4I', cpu.mem_read(af, 16))[2:] == (970, 3882)
+        cpu.reg_write(UC_ARM_REG_SP, STACK)
+        cpu.reg_write(UC_ARM_REG_R0, 1)
+        cpu.reg_write(UC_ARM_REG_R4, 1)
+        cpu.emu_start(0x023e12c0, 0x023e1228, count=8)
+        assert cpu.reg_read(UC_ARM_REG_PC) == 0x023e1228
+        assert cpu.reg_read(UC_ARM_REG_R4) == 0
+        cpu.reg_write(UC_ARM_REG_R0, 1)
+        cpu.emu_start(0x023e3128, 0x023e3144, count=8)
+        assert cpu.reg_read(UC_ARM_REG_PC) == 0x023e3144
+        assert cpu.reg_read(UC_ARM_REG_R3) == 0
         for a, data in saved.items():
             cpu.mem_write(a, data)
 
@@ -1496,9 +1522,7 @@ def replay(ram, images, slot, dispatch, payload, probe, trial, record_diag=None,
         record(False)
         stock()
 
-    modes = [(0x20, 0), (0x21, 0), (0x20, 1)]
-    if trial == 6:
-        modes += [(0x21, 1), (0x21, 2), (0x21, 3)]
+    modes = [(0x20, 0), (0x20, 1)]
     for row, rate in modes:
         select(rate, row=row)
         assert word(SENSOR + 91 * 4) == (40 if mode4 and (row == 0x20 or both) else 0x84020028)
@@ -1588,108 +1612,15 @@ def replay(ram, images, slot, dispatch, payload, probe, trial, record_diag=None,
                     addresses.add(at)
             cpu.mem_write(0x01b1e286, saved)
 
+        # 2880 x 2160 stays closed, including 59.94p.
         for variant in (0, 2):
             select(5, row=0x21, variant=variant)
-            record(True)
-            fast_raw(3 if variant == 0 else 4)
-            assert (word(0x0175a638), word(0x0175a930), word(0x027354b0)) == (2880, 2160, 22)
-            for g in (4, 5):
-                assert cpu.mem_read(geometry + 58*g, 58) == ram[geometry + 58*10:geometry + 58*11]
-                roi = call(0x02295d1c, g)
-                assert struct.unpack('<2I', cpu.mem_read(roi+16, 8)) == (3868, 1448)
-            assert struct.unpack('<7I', cpu.mem_read(timing, 28)) == (1504, 1504, 798, 800, 1504, 59990, 12)
-            cpu.ctl_remove_cache(0x022acc78, 0x022acc8c)
-            cpu.ctl_remove_cache(0x0236dc3c, 0x0236dfc4)
-            for half in (0, 1):
-                assert call(0x022acc24, 4, half) == 728
-
-            for request in range(91, 107):
-                cpu.mem_write(MODE, bytes([request]))
-                assert call(0x025097a0, request) == call(0x0250cf08, request) == 50
-                assert call(0x0235c2fc, request) == 20
-                assert call(0x023991c8, request) == 3
-                assert (word(FRONT + 12*request + 4), word(FRONT + 12*request + 8)) == (0x100, 1)
-                assert cpu.mem_read(REQ + 12*request + 6, 1)[0] == 12
-                call(0x0239ac0c, request, inp)
-                assert struct.unpack('<8I', cpu.mem_read(inp, 32)) == (0, 16, 16, 3920, 0, 32, 1456, 4096)
-                cpu.reg_write(UC_ARM_REG_R2, inp)
-                call(0x0239a17c, request, 1)
-                assert struct.unpack('<4I', cpu.mem_read(inp, 16)) == (3, 16, 1456, 3882)
-                cpu.mem_write(isp, bytes(0xc0))
-                cpu.mem_write(isp+0x29, b'\1')
-                cpu.mem_write(isp+0x9e, b'\7')
-                put(isp+0x84, 1)
-                cpu.mem_write(isp+0x38, struct.pack('<3I', 2160, 2880, 2880))
-                cpu.mem_write(isp+0x14, struct.pack('<5I', 0, 0, 2160, 2880, 2880))
-                cpu.mem_write(isp+0x48, struct.pack('<3I', 768, 1024, 1280))
-                for channel in (0, 1):
-                    cpu.reg_write(UC_ARM_REG_R2, inp)
-                    cpu.reg_write(UC_ARM_REG_R3, 0)
-                    call(0x02367dc0, request, channel)
-                    row = cpu.mem_read(0x02d6cce4, 1)[0]
-                    assert row == 25, (request, row)
-                    cpu.mem_write(desc, bytes(0x48))
-                    cpu.reg_write(UC_ARM_REG_R2, isp)
-                    cpu.reg_write(UC_ARM_REG_R3, desc)
-                    call(0x0236c26c, row, inp, stack_args=(channel, 0))
-                    d = struct.unpack('<16H', cpu.mem_read(desc, 32))
-                    if channel:
-                        assert d[14:] == (1024, 768) and d[3] == d[4], d
-                    else:
-                        assert d[14:] == (3072, 2160) and d[3:5] == (5495, 2747), d
-
-            for site in (0x024ff6c4, 0x02501f9c):
-                for request in (*range(81, 86), *range(91, 107)):
-                    cpu.reg_write(UC_ARM_REG_SP, STACK)
-                    cpu.reg_write(UC_ARM_REG_R0, request)
-                    cpu.emu_start(site, site+4, count=10000)
-                    assert cpu.reg_read(UC_ARM_REG_PC) == site+4
-                    assert cpu.reg_read(UC_ARM_REG_R0) == 50, (hex(site), request)
-
-            ctx, cfg = OUT+0x40000, OUT+0x50000
-            cpu.mem_write(ctx, bytes(0xd000))
-            cpu.mem_write(cfg, bytes(0xb00))
-            put(ctx+0x7670, cfg)
-            cpu.mem_write(ctx+0xcdc, b'\1')
-            cpu.mem_write(ctx+0x8e2, bytes([6, 6]))
-            for aspect in (0, 2):
-                cpu.mem_write(ctx+0xc8c0, bytes([8, aspect]))
-                cpu.mem_write(ctx+0x8da, bytes([aspect]))
-                cpu.reg_write(UC_ARM_REG_R0, ctx)
-                cpu.reg_write(UC_ARM_REG_SP, STACK)
-                cpu.emu_start(0x0233d554, 0x0233d640, count=20000)
-                assert cpu.reg_read(UC_ARM_REG_PC) == 0x0233d640
-                row = cpu.reg_read(UC_ARM_REG_R5)
-                assert bytes(cpu.mem_read(row, 5)) == bytes([0, 8, 2, 6, 1])
-                assert struct.unpack('<2H', cpu.mem_read(cfg+0xa94, 4)) == (2880, 2160)
-                assert call(0x0233d6f0, ctx) == row
-
-            monitor_layout(True)
-            image = cpu.mem_read(0, 0x02740000)
-            for pool in (3, 4):
-                check_layout(image, pool)
-                assert len(pool_rows(image, pool, 28)) == 22
-
-            cpu.mem_write(MODE, bytes([91]))
-            handoff()
-            for addr in (0x0236df48, 0x0275b71c, timing, FRONT + 91*12 + 4, REQ + 106*12 + 4,
-                         0x027445e8, 0x02725444, 0x0232c734):
-                value = word(addr)
-                put(addr, value ^ 0x1000)
-                record(False)
-                put(addr, value)
-            record(True)
-            cpu.mem_write(UI + 0x6e, bytes([4]))
-            record(False)
-            cpu.mem_write(UI + 0x6e, bytes([6]))
-            record(True)
+            fast_restored()
+            assert word(0x0175a638) != 2880
             call(TRANSITION, 1, limit=200000)
             fast_restored()
-
         # Switch directly between the experimental mode and every neighbouring mode.
-        sequence = [(0x21, 5), (0, 5), (0x21, 5), (0, 4), (0x21, 5),
-                    (0x21, 3), (0x21, 5), (0x20, 1), (0x20, 4), (0x20, 5),
-                    (0x22, 0), (0x22, 5), (0x21, 5), (0, 0)]
+        sequence = [(0, 5), (0, 4), (0x20, 1), (0x22, 0), (0x22, 5), (0, 0)]
         for row, rate in sequence:
             for block in (UI, RUN):
                 cpu.mem_write(block, bytes([44]))
@@ -1698,7 +1629,7 @@ def replay(ram, images, slot, dispatch, payload, probe, trial, record_diag=None,
             cpu.mem_write(0x02d6a7b4, b'\2')
             call('gate_watch_restore', 6 if row in (0x20, 0x22) or rate < 4 else 4, limit=200000)
             record(True)
-            fast = (rate == 5 and row in (0x20, 0x21, 0x22)) or (rate == 4 and row == 0x20)
+            fast = rate == 5 and row == 0x22
             assert (word(0x0236df48) == 0xe3a00019) == fast
             if fast:
                 assert word(timing) == (2256 if rate == 4 else 1504) and word(FRONT + 91*12 + 4) == 0x100
@@ -1711,54 +1642,11 @@ def replay(ram, images, slot, dispatch, payload, probe, trial, record_diag=None,
         call('gate_pools_closed', 0, limit=200000)
         fast_restored()
 
-        # 3840 x 2880 at 59.94p uses the same request 208 readout and the FULL pool.
-        for variant in (0, 2):
-            select(5, row=0x20, variant=variant)
-            record(True)
-            assert cpu.mem_read(0x02fecd64, 1) == b'\6'
-            assert (word(0x0175a630), word(0x0175a638), word(0x0175a930), word(0x027354b0)) == (3840, 3840, 2880, 16)
-            fast_raw(6)
-            assert word(0x0236df48) == 0xe3a00019 and word(timing) == 1504
-            image = cpu.mem_read(0, 0x02740000)
-            pictures = pool_rows(image, 6, 28)
-            assert len(pictures) == 16
-            for picture in pictures:
-                assert picture[6:10] == (0x1ee0000, 11008, 8192, 2940)
-            encoder(pictures)
-            chunk_allocations(True)
-            cpu.mem_write(MODE, bytes([91]))
-            handoff()
-            monitor(True)
-            call(TRANSITION, 1, limit=200000)
+        # 3840 x 2880 stays at 23.98 and 24p. 40p and 59.94p stay closed.
+        for rate in (4, 5):
+            select(rate, row=0x20)
             fast_restored()
-
-        # 3840 x 2880 at 40p stands on the stock 50p item and keeps pool 6.
-        for variant in (0, 2):
-            select(4, row=0x20, variant=variant)
-            record(True)
-            assert cpu.mem_read(0x02fecd64, 1) == b'\6'
-            assert (word(0x0175a630), word(0x0175a638), word(0x0175a930), word(0x027354b0)) == (3840, 3840, 2880, 16)
-            fast_raw(6)
-            assert word(0x0236df48) == 0xe3a00019
-            assert struct.unpack('<7I', cpu.mem_read(timing, 28)) == (2256, 2256, 798, 800, 2256, 40000, 12)
-            assert word(0x0233cf1c) == 0xe3a00028 and word(0x0233b578) == 0xe3a01828
-            assert struct.unpack('<H', cpu.mem_read(0x028dd11c + 6, 2))[0] == 4000
-            assert word(0x028dd150) == 40 and word(0x028dd144) == 40000
-            assert call(0x0233cecc, 5) == 40
-            image = cpu.mem_read(0, 0x02740000)
-            pictures = pool_rows(image, 6, 28)
-            assert len(pictures) == 16
-            for picture in pictures:
-                assert picture[6:10] == (0x1ee0000, 11008, 8192, 2940)
-            encoder(pictures)
-            chunk_allocations(True)
-            cpu.mem_write(MODE, bytes([91]))
-            handoff()
-            monitor(True)
-            cpu.mem_write(UI + 0x6e, bytes([6]))
-            record(False)
-            cpu.mem_write(UI + 0x6e, bytes([5]))
-            record(True)
+            assert word(0x0175a930) != 2880
             call(TRANSITION, 1, limit=200000)
             fast_restored()
 
@@ -1819,7 +1707,7 @@ def replay(ram, images, slot, dispatch, payload, probe, trial, record_diag=None,
         assert call(0x0233cecc, 5) == 50 and word(timing) == 1502
         call(TRANSITION, 1, limit=200000)
         stock()
-        print(f"Slot {'AB'[slot]}: experimental 4:3 59.94p, 40p and 3200 x 2400, request 208, encoder, display, handoff and switching passed")
+        print(f"Slot {'AB'[slot]}: experimental 3200 x 2400 59.94p, request 208, encoder, display, handoff and switching passed")
     print(f"Slot {'AB'[slot]}: UHD 59.94/50, REC guard, LCD/EVF native layouts and transitions, 4:3 10 RAW/{16 if mode4 else 20} output, queue, encoder pages, stock UHD/FHD passed")
 
 

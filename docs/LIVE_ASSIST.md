@@ -156,6 +156,7 @@ Revision 7 instead switches the following together under the movie pool lock:
 - GFX Cinema Firmware v9.2.1 Mode 4 (10-bit) sensor mode 40, SLVS-EC window,
   3868 × 2896 active area, optical black index 16, single and dual ROI tables,
   two 1456-line strips, ISP rows 23/24 for both outputs and contrast AF.
+  Movie AF-S and AF-C keep hunting when the Mode 4 readout has no PDAF.
 - The running image and local Live View use 4:3. Mode 13 accepts aspect 0
   and maps it to 4K. The encoder scans alias `(8,0)` to `(8,2)` only for row
   matching. Both dimension slots return 3840 × 2880. Stored settings stay

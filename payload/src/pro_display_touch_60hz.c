@@ -1972,6 +1972,23 @@ void gfx_pro_hook_touch_ui_recv(
     /* Keys, timers and power-off leave here. Nothing above or in this line writes memory. */
     if (ev_id < PRO_EV_TP_GESTURE_UNTOUCH || ev_id > PRO_EV_TP_GESTURE_PINCH_END) return;
 
+    {
+        extern uint32_t gfx_pro_curve_open_now(void) __attribute__((weak));
+        extern void gfx_pro_curve_touch(uint32_t ev, const uint32_t *p) __attribute__((weak));
+        extern uint32_t gfx_pro_lut_pick_open_now(void) __attribute__((weak));
+        extern void gfx_pro_lut_pick_touch(uint32_t ev, const uint32_t *p) __attribute__((weak));
+        if (gfx_pro_curve_open_now && gfx_pro_curve_open_now()) {
+            if (gfx_pro_curve_touch) gfx_pro_curve_touch(ev_id, ev_payload_ptr);
+            pro_touch_swallow_event(ev_id_ptr, ev_sub_ptr, ev_payload_ptr);
+            return;
+        }
+        if (gfx_pro_lut_pick_open_now && gfx_pro_lut_pick_open_now()) {
+            if (gfx_pro_lut_pick_touch) gfx_pro_lut_pick_touch(ev_id, ev_payload_ptr);
+            pro_touch_swallow_event(ev_id_ptr, ev_sub_ptr, ev_payload_ptr);
+            return;
+        }
+    }
+
     const uint32_t mode = pro_touch_mode();
     if (mode == 0u) return;                          /* OFF: stock's event as it came */
 

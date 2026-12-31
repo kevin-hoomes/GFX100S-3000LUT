@@ -53,11 +53,13 @@ FUJI_PROPS_SENTINEL_WORD = 0xFFFFFFFF
 PRO_SUBJ_ICON_DGRP_BASE = 0x0828
 PRO_SUBJ_ICON_TID_BASE = 0x0280
 FUJI_TBL_FACE_EYE_ADDR = 0x01533060
-PRO_DGRP_COUNT = 58
-PRO_VALUE_COUNT = 58  # COLOUR PIPELINE keeps values[55] unused; LUT FILE is values[56]
+PRO_DGRP_COUNT = 66
+PRO_VALUE_COUNT = 66  # COLOUR PIPELINE keeps values[55] unused; LUT FILE is values[56]
 PRO_MENU_COLOUR_PIPELINE, FUJI_ITEM_FILM_SIM, FUJI_ITEM_SUBJECT = 55, 0x24, 0x1C
 PRO_MENU_LUT_FILE = 56
 PRO_MENU_LUT_FOLDER = 57
+PRO_MENU_TFN_FIRST = 58
+PRO_MENU_TFN_LAST = 65
 PRO_CHILD_TID_BASE = 1300
 PRO_ITEM_VAL_BASE = 0x0300
 PRO_PS_VAL_BASE = 5
@@ -316,12 +318,13 @@ TRIAL_GROUPS = (
 # Standalone entries need their processing hooks. Touch is folded into the
 # stock Touch Screen Setting.
 MENU_REQUIREMENTS = {
-    0: {"held_frames"}, 1: {"multiframe"}, 9: {"held_frames"}, 19: {"held_frames"}, 20: {"held_frames"}, 2: {"stills"}, 4: {"hwlut"}, 5: {"picture"}, 22: {"picture", "card_files"}, 51: {"picture"}, 8: {"clarity_ahead"}, 23: {"es_short"}, 14: {"stills"}, 18: {"stills"},
+    0: {"held_frames"}, 9: {"held_frames"}, 19: {"held_frames"}, 20: {"held_frames"}, 2: {"stills"}, 4: {"hwlut"}, 5: {"picture"}, 22: {"picture", "card_files"}, 51: {"picture"}, 8: {"clarity_ahead"}, 23: {"es_short"}, 14: {"stills"}, 18: {"stills"},
     24: ({"mjpeg"}, {"movie_raw"}), 27: {"cinema", "hwlut"}, 28: {"cinema"}, 29: {"cinema"}, 31: {"audio_tc"}, 32: {"touch_exif"}, 33: {"audio_tc"}, 34: {"hdr_heif"},
-    35: set(), 36: set(), 37: {"lcd_refresh"}, 38: set(), 39: {"turbo"}, 40: set(),
-    41: set(), 47: set(), 13: {"shooting"}, 15: {"shooting"}, 16: {"shooting"},
+    35: set(), 36: set(), 37: {"lcd_refresh"}, 38: set(), 40: set(),
+    47: set(), 13: {"shooting"}, 15: {"shooting"}, 16: {"shooting"},
     17: {"shooting"}, 21: {"shooting"}, 49: {"comms_diag"},
-    55: {"hwlut"}, 56: {"hwlut", "card_files"}, 57: {"hwlut", "card_files"}, 12: {"af_capture"}, 30: set(), 42: set(), 43: set(), 44: set(), 45: set(), 52: set(),
+    55: {"hwlut"}, 56: {"hwlut", "card_files"}, 57: {"hwlut", "card_files"}, 1: {"hwlut", "card_files"}, 12: {"af_capture"}, 52: set(),
+    **{i: {"hwlut", "card_files"} for i in (60, 61, 62, 63)},
 }
 VISIBLE_MENU_IDS = frozenset(MENU_REQUIREMENTS)
 # With these groups the rows merge saved photos in RAW CONVERSION. They need nothing while shooting.
@@ -343,7 +346,7 @@ _MIC = ("audio_int_drc2", "audio_int_drc3", "audio_int_drc5", "audio_int_drc1", 
         "audio_int_step_drc3", "audio_int_step_drc4", "audio_ext_drc2", "audio_ext_drc3", "audio_ext_drc5",
         "audio_ext_drc1", "audio_ext_drc4", "audio_ext_gain_l", "audio_ext_gain_r")
 MENU_HOOKS = {
-    0: _HELD, 1: _MULTI, 9: _HELD, 19: _HELD, 20: _HELD, 2: ("jpeg_rc_param_get", "jpeg_hard_cap"),
+    0: _HELD, 1: ("hwlut_get_count", "hwlut_get_ptr", "hwlut_enable", *_CARD), 9: _HELD, 19: _HELD, 20: _HELD, 2: ("jpeg_rc_param_get", "jpeg_hard_cap"),
     4: ("hwlut_get_count", "hwlut_get_ptr", "hwlut_enable"),
     12: _ASSIST, 30: ("assist_video_geometry",), 42: _ASSIST, 43: _ASSIST,
     44: (*_ASSIST, "assist_video_geometry"), 45: _ASSIST, 8: ("clarity_memory", "clarity_next_shot", "clarity_play_ready", "clarity_leave_shooting",
@@ -362,6 +365,7 @@ MENU_HOOKS = {
     55: ("natcolor_ccm", "natcolor_tone", "natcolor_chroma", "natcolor_film", "natcolor_photo", "bank_film"),
     56: ("hwlut_get_count", "hwlut_get_ptr", "hwlut_enable", *_CARD),
     57: ("hwlut_get_count", "hwlut_get_ptr", "hwlut_enable", *_CARD),
+    **{i: ("hwlut_get_count", "hwlut_get_ptr", "hwlut_enable", "fn_dispatch", *_CARD) for i in range(58, 66)},
     52: ("clean_first", "clean_done"),
 }
 _SSD = ("ssd_capacity", "ssd_read", "ssd_write", "ssd_port_menu", "ssd_port_auto", "ssd_usb_run", "ssd_usb_stop")
@@ -847,6 +851,7 @@ def build_menu_arena(
     zero_props = (0,) * 12
 
     listed_choices: Dict[int, List[Tuple[int, object, object]]] = {}
+    shared_lists: Dict[int, Tuple[int, int]] = {}
 
     # 1. Build child tables (exact order matching build_child_tables() in pro_native_menus.c)
     cursor = 0
@@ -862,8 +867,11 @@ def build_menu_arena(
         ps = k_parents[parent_idx]
         tbl_addr, _, _, _, exp_root, exp_kind, _ = ps
 
+        share = {60: 58, 62: 58, 64: 58, 61: 59, 63: 59, 65: 59}.get(m)
         ent_va = va_child_entries + cursor * 8
         prp_va = va_child_props + cursor * 48
+        if share is not None:
+            ent_va, prp_va = shared_lists[share]
         ipp = 7 if exp_kind == 13 else 8
         # FujiMenuTable (32 B): u16 root, u16 type, u16 dgrp, u16 pad06, u32 ipp, u32 flags,
         #                       u32 parent, u32 entries, u32 props48, u32 tbl_id
@@ -873,6 +881,11 @@ def build_menu_arena(
             ipp, 0, tbl_addr, ent_va, prp_va, PRO_CHILD_TID_BASE + m,
         )
         write_arena(va_child_tables + m * 32, tbl_bytes)
+        if share is not None:
+            listed_choices[m] = listed_choices[share]
+            continue
+        if m in (58, 59):
+            shared_lists[m] = (ent_va, prp_va)
         if m in DRIVE_ROWS:     # the same bar under the Drive list of the menu
             write_arena(va_drive_menu_tables + (drive_value - PRO_DRV_VAL_BASE) * 32,
                         tbl_bytes[:16] + struct.pack("<I", k_parents[PARENT_DRIVE_ALT][0]) + tbl_bytes[20:])
@@ -881,8 +894,9 @@ def build_menu_arena(
         options = list(range(opt_count))
         if m == 4 and not has_cube:
             options = [v for v in (0, 3) if v < opt_count]  # Keep NATURAL COLOR at its stable value.
-        if m in (PRO_MENU_LUT_FILE, PRO_MENU_LUT_FOLDER) and not has_cube:
-            options = []
+        if m in (PRO_MENU_LUT_FILE, PRO_MENU_LUT_FOLDER) or PRO_MENU_TFN_FIRST <= m <= PRO_MENU_TFN_LAST:
+            if not has_cube:
+                options = []
         if m == 24:
             options = [0, 7, 8, 10, 9]  # MJPEG, RAW 4K, 3K, 2.3K. The other modes became movie sizes, rates and bit rates.
         if enabled_features is not None:
@@ -1133,21 +1147,23 @@ def build_menu_arena(
             elif p_idx in (PARENT_MOV_PIXEL, PARENT_MOV_PIXEL_Q, PARENT_MOV_FPS,
                            PARENT_MOV_FPS_Q, PARENT_MOV_BITRATE, PARENT_MOV_BITRATE_Q):
                 if p_idx in (PARENT_MOV_PIXEL, PARENT_MOV_PIXEL_Q):
-                    # The 1:1 crop stays hidden. 3200 x 2400 is the experimental 59.94p size.
-                    choices = k_mov_pix_opts[:3] if gate_43_60 else k_mov_pix_opts[:2]
+                    # 2.9K and the 1:1 crop stay hidden. 3200 x 2400 keeps item 0x22.
+                    pix_rows = ((0, 0x20), (2, 0x22)) if gate_43_60 else ((0, 0x20),)
+                    choices = [k_mov_pix_opts[i] for i, _ in pix_rows]
                     first = PRO_MOV_PIX_VAL_BASE
                 elif p_idx in (PARENT_MOV_FPS, PARENT_MOV_FPS_Q):
                     choices, first = k_mov_fps_opts, PRO_MOV_FPS_VAL_BASE
                 else:
                     choices, first = k_mov_br_opts, PRO_MOV_BR_VAL_BASE
-                needs = (("open_gate_full", "open_gate", "open_gate") if p_idx in (PARENT_MOV_PIXEL, PARENT_MOV_PIXEL_Q)
+                needs = (("open_gate_full", "open_gate_full") if p_idx in (PARENT_MOV_PIXEL, PARENT_MOV_PIXEL_Q)
                          else ("fhd75", None) if p_idx in (PARENT_MOV_FPS, PARENT_MOV_FPS_Q) else ("cinema",) * 9)
+                pix_vals = [item for _, item in pix_rows] if p_idx in (PARENT_MOV_PIXEL, PARENT_MOV_PIXEL_Q) else None
                 for k, (detail, rail, badge, tile) in enumerate(choices):
                     if needs[k] is None or enabled_features is not None and needs[k] not in enabled_features:
                         continue
                     if n + 1 >= pool_cap:
                         raise ValueError(f"Movie parent {p_idx} overflow")
-                    write_entry(dst_ent_va + n * 8, first + k, 0)
+                    write_entry(dst_ent_va + n * 8, pix_vals[k] if pix_vals else first + k, 0)
                     w = [0] * 12
                     if p_idx in (PARENT_MOV_PIXEL_Q, PARENT_MOV_FPS_Q, PARENT_MOV_BITRATE_Q):
                         w[0] = struct.unpack_from("<I", ram, r_prp)[0]

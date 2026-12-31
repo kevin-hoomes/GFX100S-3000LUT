@@ -4,37 +4,29 @@
 
 ## 中文
 
-GFX100S-3000LUT 是适用于富士 GFX100S、官方固件 2.13 的实验性固件补丁。相机从 SD 卡启动补丁，补丁只在内存中运行，不写入相机内部闪存。当前版本为 Exp10，基于第 25 版（监视功能修订版 8）和 [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) 0.2。
+GFX100S-3000LUT 是适用于富士 GFX100S、官方固件 2.13 的实验性固件补丁。相机从 SD 卡启动补丁，补丁只在内存中运行，不写入相机内部闪存。当前版本为 Exp11，基于第 25 版（监视功能修订版 8）和 [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) 0.2。
 
 ### 主要功能
 
-- **SD 卡 LUT：** `LT1` 到 `LT64` 共 64 个文件夹，每个文件夹最多 64 个 `.CUB` 文件，整张卡最多可存放 4096 个 LUT。相机一次只加载当前选中的 LUT。
-- **4:3 全画幅视频：** 4K（3840×2880）和 2.9K（2880×2160）使用相同的取图范围。LCD（1024×768）和电子取景器 EVF（1280×960）均以 4:3 满屏显示。4K 4:3 只支持 Long GOP 编码。
+- **SD 卡 LUT：** `LT1` 到 `LT64` 共 64 个文件夹，每个文件夹最多 64 个 `.CUB` 文件，整张卡最多可存放 4096 个 LUT。相机一次只加载当前选中的 LUT。LUT OPACITY 默认 100%。拍摄画面下滑打开 LUT 框，左滑打开曲线框。上次的 LUT 设置和曲线写在卡槽 1 的 `GFXPRO.CFG`。
+- **4:3 全画幅视频：** 4K（3840×2880）和 3.2K（3200×2400）使用相同的取图范围。LCD（1024×768）和电子取景器 EVF（1280×960）均以 4:3 满屏显示。4K 4:3 只支持 Long GOP 编码。2.9K 已从菜单中去掉。
 - **监视叠加层：** 保留相机原有文字显示；录制时显示红色边框，右下角显示绿色亮度波形。4:3 待机时也显示波形。叠加层不会写入录制文件。
 - **其他功能：** 4K 16:9 的 50p 和 59.94p（实验性）、胶片模拟、Log 配置、高码率录制、RAW 视频，以及照片和自动对焦辅助功能。
 
 | 视频模式 | 分辨率 | 帧率 | 当前测试情况 |
 |---|---|---|---|
-| 4K 4:3 | 3840×2880 | 23.98、24p；实验版另有 40p 和 59.94p | 只支持 Long GOP。第 24 版的 23.98/24p 已在实机上确认可用。40p 和 59.94p 尚待实拍确认 |
-| 2.9K 4:3 | 2880×2160 | 23.98、24、25、29.97p；实验版另有 59.94p | 59.94p 尚待实拍确认 |
+| 4K 4:3 | 3840×2880 | 23.98、24p | 只支持 Long GOP。第 24 版的 23.98/24p 已在实机上确认可用。40p 和 59.94p 已去掉 |
 | 3.2K 4:3 | 3200×2400 | 23.98、24、25、29.97、59.94p | 实验版新增。菜单图标为 3.2K 4:3。尚待实拍确认 |
 | 4K 16:9 高帧率 | 3840×2160 | 50、59.94p | 实验性功能，使用快速传感器读取 |
 
-### Exp10 可选实验版
+### Exp11 构建
 
-在下面的构建命令中追加 `--gate-43-60 --live-crop`。两个开关也可分别使用。请保留旧版两个 BIN 文件，先用空卡测试。
+在下面的构建命令中追加 `--gate-43-60`。仓库不再附带 BIN 文件。请用自己的官方固件构建，保留旧版两个 BIN 文件，先用空卡测试。
 
-- 视频：选择 `2.9K 4:3 → 59.94p`、`3.2K 4:3 → 59.94p`、`4K 4:3 → 59.94p`，或 `4K 4:3` 后再选原来的 50p 档。4K 4:3 选中时，这一档显示为 40P，按 40 帧记录。4K 4:3 只支持 Long GOP，录制前请把压缩方式设为 Long GOP，不要用 ALL-I。这些模式都用请求 208 的 3882×1456 读取，并保留十个独立 RAW 缓冲区。3.2K 是 3200×2400，菜单里显示成和另外两个 4:3 一样的 3.2K 4:3 图标，也提供 23.98 到 29.97p。它的高度超过 2160，所以和 4K 4:3 一样用 16 张输出图；59.94p 时用池 6。2.9K 和 3.2K 都没有 40p。请横摇拍摄持续运动的目标 10 秒，检查是否仍有重复帧。垂直细节低于 29.97p 及以下。
-- 照片：使用 P/S/A/M、**L 4:3**，关闭 35mm 格式及数码变焦，建议先选 FINE + RAW。在按钮/拨盘设置的 `Fn1 SHORTCUT` 中选 `LIVE CROP`。按 Fn1 依次切换关闭、1.3×、1.6×、2×、3×、4×、8×、关闭。重新指定 Fn1 或重启会清除裁切倍率。
-- JPEG 目标尺寸分别是 8960×6720、7296×5472、5824×4368、3872×2904、2912×2184、1440×1080。3× 和 8× 取最接近且变焦步进为整数的 4:3 尺寸。只裁切 L 档主 JPEG，不裁切 RAF。快速回看可能显示完整画面；请在电脑上核对文件。M/S 不支持裁切，即使取景已放大，成片也不会裁切。切回视频时不使用照片裁切。
+- 视频：选择 `3.2K 4:3 → 59.94p`。4K 4:3 只保留 23.98p 和 24p，40p 和 59.94p 已去掉。2.9K 4:3 已从菜单去掉。4K 4:3 只支持 Long GOP，录制前请把压缩方式设为 Long GOP，不要用 ALL-I。3.2K 59.94p 用请求 208 的 3882×1456 读取，并保留十个独立 RAW 缓冲区。3.2K 是 3200×2400，也提供 23.98 到 29.97p。它的高度超过 2160，所以和 4K 4:3 一样用 16 张输出图；59.94p 时用池 6。请横摇拍摄持续运动的目标 10 秒，检查是否仍有重复帧。垂直细节低于 29.97p 及以下。
+LIVE CROP 已从机内去掉。
 
-两项均为实验功能，尚待实拍确认。用 `python tests/replay_live_crop.py STOCK_RAM.bin BUILD_DIR` 和 `python tests/replay_uhd_hfr.py STOCK_RAM.bin BUILD_DIR` 可回放打包后的 ARM 代码，无法代替实际拍摄。
-
-### 直接使用 SD 文件夹
-
-仓库 [`SD`](SD/README.md) 文件夹里有当前的 `ffinit.bin`、`ffboot.bin`，以及 `LT1`、`LT2`、`LT3`。把这五项复制到 SD 卡根目录，插入卡槽 1，用充满电的电池开机。两个 BIN 必须一起使用。4K 4:3 只支持 Long GOP 编码。
-
-这两个 BIN 是非官方实验文件，按现状提供，没有保证，可能损坏文件或使相机停止响应。它们只供个人非商业测试，不得出售或用于收费产品。完整说明见 [SD/README.md](SD/README.md)。
+用 `python tests/replay_uhd_hfr.py STOCK_RAM.bin BUILD_DIR` 可回放打包后的 ARM 代码，无法代替实际拍摄。
 
 ### 构建和使用
 
@@ -43,52 +35,45 @@ GFX100S-3000LUT 是适用于富士 GFX100S、官方固件 2.13 的实验性固�
 
 ```bash
 python3 patch.py --check /path/to/FWUP0026.DAT
-python3 patch.py --input /path/to/FWUP0026.DAT --profile full --monitor-43 --output build/full
+python3 patch.py --input /path/to/FWUP0026.DAT --profile full --monitor-43 --gate-43-60 --output build/full
 python3 verify.py build/full
 ```
 
-3. 备份 SD 卡。将同一次构建生成的 `ffinit.bin` 和 `ffboot.bin` 一起复制到 SD 卡根目录，插入**卡槽 1**，使用**充满电的电池**开机。
-4. 将 LUT 放入 `LT1`、`LT2` 等文件夹。`.CUBE` 文件需改名为 `.CUB`。在 LUT FOLDER 中选择文件夹，在 LUT FILE 中选择文件。开机后 CUSTOM 3D LUT 默认为 STILLS + DISPLAY，并加载 `LT1` 中的第一个 LUT。详见 [LUT 说明](docs/LUTS.md)。
-5. 在视频菜单的 MOVIE MODE 中选择 4K 4:3、3.2K 4:3 或 2.9K 4:3。4K 4:3 只支持 Long GOP 编码，请先把压缩方式设为 Long GOP。相机可回放 2880×2160 视频；3840×2880 视频需复制到电脑上播放。
+3. 备份 SD 卡。将同一次构建生成的 `ffinit.bin` 和 `ffboot.bin` 一起复制到 SD 卡根目录，插入**卡槽 1**，使用**充满电的电池**开机。两个 BIN 必须一起使用。仓库不提供这两个文件。
+4. 将 LUT 放入 `LT1`、`LT2` 等文件夹。`.CUBE` 文件需改名为 `.CUB`。在 LUT FOLDER 中选择文件夹，在 LUT FILE 中选择文件。LUT OPACITY 默认是 100%，可按 10% 一档降到 0%。开机后 CUSTOM 3D LUT 默认为 STILLS + DISPLAY。若卡槽 1 有 `GFXPRO.CFG`，会先恢复上次的 LUT 设置和曲线；否则读取 `LT1` 中的第一个 LUT。这张表要等到菜单打开或取景视频层关闭之后才挂上。拍摄画面下滑会弹出选择框，可切换 LT 文件夹和 `.CUB` 文件，并用底部滑条把透明度从 0% 调到 100%。左滑打开曲线框，可一起调 RGB，也可单独调 R、G、B，并添加多个控制点。上滑仍是原来的 T-Fn1。右滑仍是 T-Fn3；在按钮/拨盘设置里给 T-Fn3 选择文件夹和 `.CUB`，`FILE` 为 `OFF` 时仍执行原来的 T-Fn。T-Fn1 和 T-Fn4 的文件夹、文件菜单已去掉。详见 [LUT 说明](docs/LUTS.md) 和 [曲线说明](docs/CURVE.md)。
+5. 在视频菜单的 MOVIE MODE 中选择 4K 4:3 或 3.2K 4:3。4K 4:3 只支持 Long GOP 编码，请先把压缩方式设为 Long GOP。3840×2880 视频需复制到电脑上播放。
 
 ### 注意事项和恢复
 
-这是测试版本，请先录制短片并检查文件，不要用于无法重拍的内容。4K 4:3 只支持 Long GOP 编码，不要用 ALL-I。相机可能死机或损坏文件；出现红色温度警告时，请关机并冷却至少 20 分钟。新增菜单中的选项在关机后不会保存，部分选项还会改变相机自身保存的设置，详见 [使用前说明](#before-you-try-it)。
+这是测试版本，请先录制短片并检查文件，不要用于无法重拍的内容。4K 4:3 只支持 Long GOP 编码，不要用 ALL-I。相机可能死机或损坏文件；出现红色温度警告时，请关机并冷却至少 20 分钟。多数新增菜单选项在关机后不会保存。LUT 设置和拍摄曲线写在卡槽 1 的 `GFXPRO.CFG`，不换这张卡时可以恢复。部分选项还会改变相机自身保存的设置，详见 [使用前说明](#before-you-try-it)。
 
 恢复原厂固件：关机（无响应时取出电池），从卡槽 1 的 SD 卡中**同时删除** `ffinit.bin` 和 `ffboot.bin`，取出电池十秒后重新开机。不要只删除其中一个文件。
 
 ## English
 
-GFX100S-3000LUT is an experimental firmware patch for the Fujifilm GFX100S running official firmware 2.13. The camera starts the patch from an SD card, and the patch runs in memory without writing to the camera's internal flash. The current version is Exp10, based on build 25 (monitor revision 8) and [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) 0.2.
+GFX100S-3000LUT is an experimental firmware patch for the Fujifilm GFX100S running official firmware 2.13. The camera starts the patch from an SD card, and the patch runs in memory without writing to the camera's internal flash. The current version is Exp11, based on build 25 (monitor revision 8) and [YutingXu/GFX100SFirmwarePatch](https://github.com/YutingXu/GFX100SFirmwarePatch) 0.2.
 
 ### Main features
 
-- **SD card LUTs:** 64 folders, `LT1` to `LT64`, each holding up to 64 `.CUB` files, for up to 4096 LUTs on one card. The camera loads only the currently selected LUT.
-- **4:3 open-gate video:** 4K (3840×2880) and 2.9K (2880×2160) capture the same area. Both the LCD (1024×768) and the electronic viewfinder (1280×960) show the 4:3 image full screen. 4K 4:3 supports only Long GOP encoding.
+- **SD card LUTs:** 64 folders, `LT1` to `LT64`, each holding up to 64 `.CUB` files, for up to 4096 LUTs on one card. The camera loads only the currently selected LUT. LUT OPACITY starts at 100%. A swipe down opens the LUT box, and a swipe left opens the curve box. The last LUT settings and the curve are written to `GFXPRO.CFG` on the card in slot 1.
+- **4:3 open-gate video:** 4K (3840×2880) and 3.2K (3200×2400) capture the same area. Both the LCD (1024×768) and the electronic viewfinder (1280×960) show the 4:3 image full screen. 4K 4:3 supports only Long GOP encoding. 2.9K is no longer offered.
 - **Monitoring overlays:** The camera's text remains visible. Recording shows a red border, and a green luma waveform appears at the lower right. The waveform also appears during 4:3 standby. These overlays are not written to recorded files.
 - **Other features:** Experimental 4K 16:9 at 50p and 59.94p, film simulations, log profiles, high-bitrate recording, RAW video, and photography and autofocus assists.
 
 | Video mode | Resolution | Frame rates | Current test status |
 |---|---|---|---|
-| 4K 4:3 | 3840×2880 | 23.98, 24p; the experimental build also offers 40p and 59.94p | Long GOP only. 23.98 and 24p were confirmed on the camera with build 24. 40p and 59.94p still need a camera recording |
-| 2.9K 4:3 | 2880×2160 | 23.98, 24, 25, 29.97p; the experimental build also offers 59.94p | 59.94p still needs a camera recording |
+| 4K 4:3 | 3840×2880 | 23.98, 24p | Long GOP only. 23.98 and 24p were confirmed on the camera with build 24. 40p and 59.94p are closed |
 | 3.2K 4:3 | 3200×2400 | 23.98, 24, 25, 29.97, 59.94p | Added in the experimental build. The menu badge reads 3.2K 4:3. A camera recording is still required |
 | 4K 16:9 high frame rate | 3840×2160 | 50, 59.94p | Experimental; uses fast sensor readout |
 
-### Exp10 experimental build
+### Exp11 build
 
-Add `--gate-43-60 --live-crop` to the build command below. Either switch can also be used alone. Keep the previous pair of BIN files, and test on an empty card first.
+Add `--gate-43-60` to the build command below. This repository no longer ships BIN files. Build with your own official firmware, keep the previous pair of BIN files, and test on an empty card first.
 
-- Video: choose `2.9K 4:3` and 59.94p, `3.2K 4:3` and 59.94p, `4K 4:3` and 59.94p, or `4K 4:3` and the old 50p item. While 4K 4:3 is selected, that item is labelled 40P and records 40 frames. 4K 4:3 supports only Long GOP. Set compression to Long GOP before recording, and do not use ALL-I. These modes use the 3882×1456 readout of request 208 and keep ten separate RAW buffers. 3.2K is 3200×2400 and uses the same 3.2K 4:3 badge as the other 4:3 sizes. It also offers 23.98 to 29.97p. Its height is above 2160, so it uses 16 output pictures like 4K 4:3, and pool 6 at 59.94p. 2.9K and 3.2K have no 40p. Pan across a moving subject for 10 seconds and check for repeated frames. Vertical detail is lower than at 29.97p and below.
-- Photos: use P/S/A/M and **L 4:3**, turn off 35mm format and digital zoom, and prefer FINE + RAW. In the button settings, set `Fn1 SHORTCUT` to `LIVE CROP`. Fn1 cycles Off, 1.3×, 1.6×, 2×, 3×, 4×, 8×, Off. Assigning Fn1 again, or restarting, clears the crop. The JPEG sizes are 8960×6720, 7296×5472, 5824×4368, 3872×2904, 2912×2184 and 1440×1080. Only the L main JPEG is cropped. RAF is not cropped. M and S are not cropped.
+- Video: choose `3.2K 4:3` and 59.94p. 4K 4:3 keeps 23.98p and 24p. Its 40p and 59.94p items are closed. 2.9K 4:3 is no longer offered. 4K 4:3 supports only Long GOP. Set compression to Long GOP before recording, and do not use ALL-I. 3.2K 59.94p uses the 3882×1456 readout of request 208 and keeps ten separate RAW buffers. 3.2K is 3200×2400 and also offers 23.98 to 29.97p. Its height is above 2160, so it uses 16 output pictures like 4K 4:3, and pool 6 at 59.94p. Pan across a moving subject for 10 seconds and check for repeated frames. Vertical detail is lower than at 29.97p and below.
+LIVE CROP is no longer offered.
 
-Both features are experimental and still need a camera test. `python tests/replay_live_crop.py STOCK_RAM.bin BUILD_DIR` and `python tests/replay_uhd_hfr.py STOCK_RAM.bin BUILD_DIR` replay the packed ARM code. They do not replace a camera test.
-
-### Use the SD folder
-
-The [`SD`](SD/README.md) folder holds the current `ffinit.bin`, `ffboot.bin`, `LT1`, `LT2` and `LT3`. Copy those five items to the root of the SD card, put the card in slot 1, and switch on with a full battery. Use both BIN files together. 4K 4:3 supports only Long GOP encoding.
-
-These BIN files are unofficial experimental files. They are provided as they are, with no warranty, and they can damage files or stop the camera. They are for personal, non-commercial testing only. Do not sell them or use them in a paid product. The full notice is in [SD/README.md](SD/README.md).
+`python tests/replay_uhd_hfr.py STOCK_RAM.bin BUILD_DIR` replays the packed ARM code. It does not replace a camera test.
 
 ### Build and use
 
@@ -97,17 +82,17 @@ These BIN files are unofficial experimental files. They are provided as they are
 
 ```bash
 python3 patch.py --check /path/to/FWUP0026.DAT
-python3 patch.py --input /path/to/FWUP0026.DAT --profile full --monitor-43 --output build/full
+python3 patch.py --input /path/to/FWUP0026.DAT --profile full --monitor-43 --gate-43-60 --output build/full
 python3 verify.py build/full
 ```
 
-3. Back up the SD card. Copy `ffinit.bin` and `ffboot.bin` from the same build to the root of the card, insert it into **slot 1**, and switch on with a **full battery**.
-4. Put LUTs in `LT1`, `LT2` and the other folders. Rename `.CUBE` files to `.CUB`. Choose a folder with LUT FOLDER and a file with LUT FILE. CUSTOM 3D LUT starts as STILLS + DISPLAY and loads the first LUT in `LT1`. See [LUT instructions](docs/LUTS.md).
-5. In the movie menu, choose 4K 4:3, 3.2K 4:3 or 2.9K 4:3 under MOVIE MODE. 4K 4:3 supports only Long GOP encoding. Set compression to Long GOP first. The camera can play 2880×2160 clips; copy 3840×2880 clips to a computer to play them.
+3. Back up the SD card. Copy `ffinit.bin` and `ffboot.bin` from the same build to the root of the card, insert it into **slot 1**, and switch on with a **full battery**. Use both BIN files together. This repository does not provide those two files.
+4. Put LUTs in `LT1`, `LT2` and the other folders. Rename `.CUBE` files to `.CUB`. Choose a folder with LUT FOLDER and a file with LUT FILE. LUT OPACITY starts at 100% and can be lowered in steps of 10% down to 0%. CUSTOM 3D LUT starts as STILLS + DISPLAY. If slot 1 has `GFXPRO.CFG`, the last LUT settings and the curve are restored; otherwise the camera reads the first LUT in `LT1`. That table is attached only after the menu is open or the live-view video plane is off. A swipe down on the shooting screen opens a box for the LT folder and the `.CUB` file, with a slider that sets opacity from 0% to 100%. A swipe left opens the curve box: RGB together or R, G and B apart, with more than two points. Swipe up stays the stock T-Fn1 action. Swipe right stays T-Fn3. In Button/Dial, give T-Fn3 a folder and a `.CUB`. While FILE is OFF, the swipe still runs the stock T-Fn action. The T-Fn1 and T-Fn4 folder and file rows are gone. See [LUT instructions](docs/LUTS.md) and [curve instructions](docs/CURVE.md).
+5. In the movie menu, choose 4K 4:3 or 3.2K 4:3 under MOVIE MODE. 4K 4:3 supports only Long GOP encoding. Set compression to Long GOP first. Copy 3840×2880 clips to a computer to play them.
 
 ### Precautions and recovery
 
-This is a test release. Record and check a short clip first, and do not use it for footage you cannot repeat. 4K 4:3 supports only Long GOP encoding. Do not use ALL-I. The camera can freeze or damage files. If the red temperature warning appears, switch the camera off and let it cool for at least 20 minutes. Choices in the added menus are lost when the camera is switched off, and some choices change settings stored by the camera itself. See [Before you try it](#before-you-try-it).
+This is a test release. Record and check a short clip first, and do not use it for footage you cannot repeat. 4K 4:3 supports only Long GOP encoding. Do not use ALL-I. The camera can freeze or damage files. If the red temperature warning appears, switch the camera off and let it cool for at least 20 minutes. Most choices in the added menus are lost when the camera is switched off. The LUT settings and the shooting curve are written to `GFXPRO.CFG` on the card in slot 1, and they come back if that card is not changed. Some choices change settings stored by the camera itself. See [Before you try it](#before-you-try-it).
 
 To return to the original firmware, switch the camera off (or remove the battery if it does not respond), delete **both** `ffinit.bin` and `ffboot.bin` from the card in slot 1, remove the battery for ten seconds, and switch on again. Never delete only one of the two files.
 
@@ -125,11 +110,11 @@ The detailed reference below records the individual features and the results of 
 
 ## Before you try it
 
-中文：大多数新增功能需要在菜单中开启，关机后不保存新增菜单的选择。部分功能会更改相机保存的胶片模拟、动态范围等设置。补丁不写入内部闪存。使用前请备份 SD 卡。
+中文：大多数新增功能需要在菜单中开启。多数新增菜单的选择在关机后不保存。LUT 设置和拍摄曲线写在卡槽 1 的 `GFXPRO.CFG`，不换这张卡时可以恢复。部分功能会更改相机保存的胶片模拟、动态范围等设置。补丁不写入内部闪存。使用前请备份 SD 卡。
 
-**Most new features are off when the camera starts.** You switch them on one at a time in the menus. CUSTOM 3D LUT starts as STILLS + DISPLAY, and the first LUT in `LT1` is loaded at the shooting screen. Some speed-ups to the camera's own code are always active. So is one change to power saving: while a computer is connected by USB, the camera's screen power saving is skipped. This comes from reading the code. The new BACK in the menus is always active too. Only some of the lists have been tried on a camera. So is the photo behind STORING when you press PLAY right after a single photo with Clarity on. So are two fixes in Playback, for a clip that doesn't open and for clips that the camera can't play. Only tested in simulation, not yet tried on a camera.
+**Most new features are off when the camera starts.** You switch them on one at a time in the menus. CUSTOM 3D LUT starts as STILLS + DISPLAY, and the first LUT in `LT1` is read at the shooting screen. The table is attached after the menu is open or the live-view video plane is off. Some speed-ups to the camera's own code are always active. So is one change to power saving: while a computer is connected by USB, the camera's screen power saving is skipped. This comes from reading the code. The new BACK in the menus is always active too. Only some of the lists have been tried on a camera. So is the photo behind STORING when you press PLAY right after a single photo with Clarity on. So are two fixes in Playback, for a clip that doesn't open and for clips that the camera can't play. Only tested in simulation, not yet tried on a camera.
 
-**Choices in the new menus are not saved.** Every start loads the starting values from the card again, so your choices are gone after you switch off or take the battery out. The camera's own settings are kept, except where you choose one of our rows in a Fujifilm list. The camera then stores a setting of its own in place of the one you had: one of two standard films, named in the next paragraph, for REALA ACE, FORTE CHROME, WARM NEG+ or USER .CUBE outside C1 to C6, DR400 for DR800, D RANGE PRIORITY OFF for AREA OPTIMAL, SMOOTH SKIN EFFECT STRONG for PRO, and 16:9 for a 4:3 movie size. If you choose 3840 x 2880 while 25p or faster is set, the frame rate changes to 23.98p. The old rate comes back when you choose another size, but not if you switch the camera off first. LIVE ND and STAR TRAILS set the drive mode to STILL IMAGE, and HDR MERGE sets it to AE BKT. These stay after you go back to Fujifilm's firmware, so check them. This comes from the code and from simulation. It has not been checked on a camera.
+**Most choices in the new menus are not saved.** Every start loads the starting values again, so those choices are gone after you switch off or take the battery out. The last CUSTOM 3D LUT mode, LUT folder, LUT file, LUT OPACITY, T-Fn3 folder and file, and the shooting curve are written to `GFXPRO.CFG` on the card in slot 1. They come back if that card is not changed. The camera's own settings are kept, except where you choose one of our rows in a Fujifilm list. The camera then stores a setting of its own in place of the one you had: one of two standard films, named in the next paragraph, for REALA ACE, FORTE CHROME, WARM NEG+ or USER .CUBE outside C1 to C6, DR400 for DR800, D RANGE PRIORITY OFF for AREA OPTIMAL, SMOOTH SKIN EFFECT STRONG for PRO, and 16:9 for a 4:3 movie size. If you choose 3840 x 2880 while 25p or faster is set, the frame rate changes to 23.98p. The old rate comes back when you choose another size, but not if you switch the camera off first. LIVE ND and STAR TRAILS set the drive mode to STILL IMAGE, and HDR MERGE sets it to AE BKT. These stay after you go back to Fujifilm's firmware, so check them. This comes from the code and from simulation. It has not been checked on a camera.
 
 **Added films outside C1 to C6 change a setting of the camera.** With the mode dial on P, S, A or M, the camera stores one film of its own for photos and one for movies. Choosing REALA ACE, FORTE CHROME, WARM NEG+ or a LUT of your own under FILM SIMULATION replaces the film stored there with PROVIA or ASTIA; to get your film back, choose it again. After you switch off and on, the camera uses that film. COLOUR PIPELINE does not change the stored film. In C1 to C6 the stored film stays as it is. Each position remembers its added film until you switch the camera off. Seen in simulation. Not yet tried on a camera.
 
@@ -174,7 +159,7 @@ You need:
 python3 patch.py --check /path/to/FWUP0026.DAT
 
 # 2. Build
-python3 patch.py --input /path/to/FWUP0026.DAT --profile full --monitor-43 --output build/full
+python3 patch.py --input /path/to/FWUP0026.DAT --profile full --monitor-43 --gate-43-60 --output build/full
 
 # 3. Check the result with a separate program
 python3 verify.py build/full
@@ -384,7 +369,7 @@ The profiles in OPENLOG / HLG are experimental. ACEScct, OpenLog-12, OpenLog-14,
 
 **Only tested in simulation, not yet tried on a camera.** So far only simulated card files were loaded.
 
-- **LUT:** put `.CUB` files in folders named `LT1` to `LT64`, with 16 to 65 points a side and at most 8 MiB. If a file is named `.CUBE`, delete the last `E` so the name ends in `.CUB`. Each folder can hold up to 64 names, in name order. Together that is up to 4096 LUTs on the card. LUT FOLDER chooses the folder and starts on LT1. LUT FILE shows the names in that folder. CUSTOM 3D LUT starts as STILLS + DISPLAY. At the shooting screen the first listed file in LT1 is loaded. Choosing another LT folder lists that folder and loads its first file. Full rules: [docs/LUTS.md](docs/LUTS.md).
+- **LUT:** put `.CUB` files in folders named `LT1` to `LT64`, with 16 to 65 points a side and at most 8 MiB. If a file is named `.CUBE`, delete the last `E` so the name ends in `.CUB`. Each folder can hold up to 64 names, in name order. Together that is up to 4096 LUTs on the card. LUT FOLDER chooses the folder and starts on LT1. LUT FILE shows the names in that folder. LUT OPACITY starts at 100% and mixes the loaded table with the ungraded picture. CUSTOM 3D LUT starts as STILLS + DISPLAY. If slot 1 has `GFXPRO.CFG`, the last LUT settings and the shooting curve are restored; otherwise the first listed file in LT1 is read. The table is attached after the menu is open or the live-view video plane is off. Choosing another LT folder lists that folder and loads its first file. A swipe down opens the LUT box, and a swipe left opens the curve box. Full rules: [docs/LUTS.md](docs/LUTS.md) and [docs/CURVE.md](docs/CURVE.md).
 - **Log curve:** make a `.flog` formula file with `tools/gen_log_preset.py`, put it in a folder named `LOG`, turn on the camera's F-LOG and choose USER .FLOG in OPENLOG / HLG.
 - The menu shows LOADING while the file is read. The old look stays until the new one is complete. If a file can't be used, the row says why, for example NO FILE, BAD FILE or BUSY.
 - Reading stops when you switch off, open Playback, record a clip or take out the card.

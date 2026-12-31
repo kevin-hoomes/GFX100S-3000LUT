@@ -261,7 +261,12 @@ void gfx_pro_menu_q_back(void) {
 
 /* After cancel_check. A file is complete: the UI task repeats the choice here, unless BACK could still cancel one. */
 static void card_check(void) {
-    if (cancel_task() == UI_TASK) { lut_show_names(); lut_boot_take(); }
+    if (cancel_task() == UI_TASK) {
+        extern void gfx_pro_lut_pick_poll(void);
+        extern void gfx_pro_lut_live_poll(void);
+        lut_show_names(); gfx_pro_lut_boot_poll(); gfx_pro_tfn_lut_poll(); gfx_pro_lut_pick_poll();
+        gfx_pro_lut_live_poll();
+    }
     if (!pro_card_due() || cancel_task() != UI_TASK || s_store_depth || __atomic_load_n(&s_copy_valid, __ATOMIC_ACQUIRE)) return;
     pro_card_apply(!CANCEL_OPEN);
 }

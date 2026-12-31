@@ -23,6 +23,7 @@
 #include "pro_natural_color_isp.h"
 #include "pro_native_menus.h"
 #include "pro_time.h"
+#include "pro_room.h"
 
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64;
 typedef int16_t i16; typedef int32_t i32;
@@ -888,6 +889,7 @@ typedef struct {
     Rows rows;
     Jpeg jpeg;
     Strips strips;
+    SdrTables sdr;              /* built while a HIF or its fallback TIFF is made */
 } Work;
 _Static_assert(__builtin_offsetof(Work, exif) == META_MAX, "the save writes meta and exif back in one go");
 _Static_assert(sizeof(Work) <= AT_JPEG, "work area");
@@ -901,8 +903,6 @@ typedef struct __attribute__((aligned(8))) {
 } FrameDone;
 _Static_assert(sizeof(FrameDone) == 64, "encoder callback ABI");
 
-static SdrTables s_sdr;
-
 /* The encoder task writes these, so they stay in always-mapped memory. */
 static struct {
     volatile u32 replied, closed, frames, open;        /* open: the driver has taken our settings */
@@ -910,7 +910,7 @@ static struct {
     volatile FrameDone done[8];
     u32 init[99], param[15];
     struct { u32 id, pad; u64 phys; } frame[FRAMES];
-} s_enc;
+} s_enc PRO_ROOM_SCRATCH;
 
 static void on_reply(int status) { s_enc.reply = status; s_enc.replied = 1; }
 /* Its own mark: a late reply to a start that was given up must not look like the end of the closing. */
@@ -1244,8 +1244,8 @@ static u32 make_hif(u8 *job, const u8 *yc, const u8 *rgb, u32 mode) {
     for (u32 i = 0, at = 0; i < count; at += w->tile_len[i++])
         if (!gfx_heif_check_picture(4, base + AT_TILES + at, w->tile_len[i])) goto out;
     if (mode >= PRO_HDR_STILL_HLG_JPG) {
-        build_sdr(&s_sdr, w->pq);
-        g->jpeg_bytes = make_jpeg(&s, &s_sdr, &w->jpeg, &w->strips, base + AT_JPEG, JPEG_CAP, &all);
+        build_sdr(&w->sdr, w->pq);
+        g->jpeg_bytes = make_jpeg(&s, &w->sdr, &w->jpeg, &w->strips, base + AT_JPEG, JPEG_CAP, &all);
         error = pro_limit_over(&all) ? PRO_HDR_ERR_TIME : PRO_HDR_ERR_SPACE;
         if (!g->jpeg_bytes) goto out;
     }
@@ -1266,29 +1266,36 @@ out:
 /* The image was rendered for HDR. Give the fallback TIFF normal SDR tones.
  * Returns 0 if a part could not be reached. */
 static int repair_tiff(const u8 *rgb, u32 pq) {
-    u64 phys = le32(rgb + 8) | (u64)le32(rgb + 12) << 32;
+    u64 phys = le32(rgb + 8) | (u64)le32(rgb + 12) << 32, work = work_base(phys);
     u32 stride = le32(rgb + 0x1C), h = le32(rgb + 0x24), rows;
-    build_sdr(&s_sdr, pq);
+    Window tw, m;
+    SdrTables *t;
+    u8 *base;
+    if (!work) return 0;
+    base = map_window_wait(&tw, work, sizeof(SdrTables));
+    if (!base) return 0;
+    t = (SdrTables *)(void *)base;
+    build_sdr(t, pq);
     for (u32 y = 0; y < h; y += rows) {
-        Window m;
-        if (going_down()) return 0;
+        if (going_down()) { unmap_window(&tw); return 0; }
         rows = h - y < 512 ? h - y : 512;
         u8 *va = map_window_wait(&m, phys + (u64)y * stride, rows * stride);
-        if (!va) return 0;
+        if (!va) { unmap_window(&tw); return 0; }
         pro_hwlut_dcache_inv_range(va, rows * stride, 0);
         u16 *p = (u16 *)(void *)va;
         u32 r = 0;
         for (; r < rows && !going_down(); ++r) for (u16 *e = p + stride / 2; p < e; p += 3) {
             i32 a[3] = { p[0] >> 6, p[1] >> 6, p[2] >> 6 };
             u32 b[3];
-            sdr_pixel(&s_sdr, a, b);
+            sdr_pixel(t, a, b);
             p[0] = (u16)b[0]; p[1] = (u16)b[1]; p[2] = (u16)b[2];
         }
         pro_hwlut_dcache_clean_inv_range(va, rows * stride, 0);
         unmap_window(&m);
-        if (r < rows) return 0;     /* unfinished, also if the switch-off is taken back now */
+        if (r < rows) { unmap_window(&tw); return 0; }     /* unfinished, also if the switch-off is taken back now */
         sleep_ms(1);
     }
+    unmap_window(&tw);
     return 1;
 }
 

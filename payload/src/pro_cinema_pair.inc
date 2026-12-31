@@ -117,6 +117,16 @@
     {0x0236df50u, 0xe3a00016u, 0xe3a00018u, 0xe3a00018u}, /* ISP row 24 */
     {0x0239a100u, 0x13500051u, 0x13500056u, 0x13500056u}, /* skip 11760 exception for 81 */
     {0x023c3e30u, 0x1a00000cu, 0x1a000006u, 0x1a000006u}, /* CDAF fallback */
+    {0x023dc420u, 0xe3500000u, 0xe3500001u, 0xe3500001u}, /* AF status no PDAF cmp */
+    {0x023dc424u, 0x13a02000u, 0x83a02000u, 0x83a02000u}, /* AF status no PDAF keep */
+    {0x023dc428u, 0x1affff4fu, 0x8affff4fu, 0x8affff4fu}, /* AF status no PDAF continue */
+    {0x023ddee4u, 0xe3500000u, 0xe3500001u, 0xe3500001u}, /* AF flag no PDAF cmp */
+    {0x023ddee8u, 0x03a03000u, 0x93a03000u, 0x93a03000u}, /* AF flag no PDAF clear */
+    {0x023ddeecu, 0x054b3024u, 0x954b3024u, 0x954b3024u}, /* AF flag no PDAF store */
+    {0x023e12c4u, 0x1affffd8u, 0x1affffd6u, 0x1affffd6u}, /* AF-S no PDAF keeps hunting */
+    {0x023e3128u, 0xe3500000u, 0xe3500001u, 0xe3500001u}, /* AF-C no PDAF cmp */
+    {0x023e312cu, 0x0a000003u, 0x9a000003u, 0x9a000003u}, /* AF-C no PDAF continues */
+    {0x023e7064u, 0x1afffe4bu, 0xeafffe4bu, 0xeafffe4bu}, /* AF-C state 6 continues */
     {0x02553dc4u, 0x02553e00u, 0x02553e48u, 0x02553e48u}, /* geometry 4 no PDAF */
     {0x02553dc8u, 0x02553e08u, 0x02553e48u, 0x02553e48u}, /* geometry 5 no PDAF */
     {0x02554070u, 0xebffff85u, 0xe3a00000u, 0xe3a00000u}, /* can_use_pdaf = false */

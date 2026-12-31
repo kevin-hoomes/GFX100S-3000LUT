@@ -28,9 +28,9 @@ and output slots, queue classes, encoder page tables and the chunk copy
 guard at capacity and one byte over. It does not simulate sensor timing,
 DMA, encoding, or card writes. A camera retest is still needed.
 
-## Experimental 4:3 at 40p
+## 4:3 rates closed after Exp10
 
-With the same `--gate-43-60` build, 3840 x 2880 also offers 40p on the stock 50p item. 4K 4:3 supports only Long GOP encoding. While that size is selected the item is labelled 40P. Request 208 keeps the 3882 x 1456 readout. The sensor frame grows from 1504 lines to 2256 lines, which is 39.99 fps at 72 MHz and 798 clocks. The recorder picture count, the MVE rate and the three 4:3 movie rows that stock uses for 50p are rewritten to 40 only while this mode is loaded. Pool 6, 16 pictures and the 59.94p handoff stay in use. 2880 x 2160 and 3200 x 2400 do not offer 40p or 50p. UHD 50p is unchanged. Timecode still advances as it does for 50p. `tests/replay_uhd_hfr.py` checks the retimed words, pool 6, the recorder count and restoration. A camera recording is still required.
+3840 x 2880 keeps 23.98p and 24p. Its 40p and 59.94p items are closed. 2880 x 2160 is no longer offered. 4K 4:3 supports only Long GOP encoding.
 
 ## Experimental 3.2K 4:3
 
@@ -39,23 +39,21 @@ With `--gate-43-60`, MOVIE MODE also lists 3200 x 2400 as 3.2K 4:3, with the sam
 ## Experimental 4:3 at 59.94p
 
 Build with `--profile full --monitor-43 --gate-43-60`. In MOVIE MODE, select
-2.9K 4:3 (2880 x 2160), 3.2K 4:3 (3200 x 2400) or 4K 4:3 (3840 x 2880) and then 59.94p. 4K 4:3 supports only Long GOP encoding. This mode uses the sensor mode and geometry
+3.2K 4:3 (3200 x 2400) and then 59.94p. 4K 4:3 no longer offers 59.94p, and 2.9K 4:3 is no longer offered. This mode uses the sensor mode and geometry
 of stock request 208, which subsamples the full 4:3 sensor area to
 3882 x 1456. ISP row 25 scales that image to the selected recording size.
-3840 x 2880 keeps the FULL pool: 16 pictures of 2940 lines, the encoder
+3200 x 2400 keeps the FULL pool: 16 pictures of 2940 lines, the encoder
 reference pages, and pool 6. The high-frame-rate selector is changed to
 pool 6 only while that size and 59.94p are selected.
 The sensor timing changes from 1502 to 1504 lines, giving approximately
-59.99 fps. 2880 x 2160 loads in the stock high-frame-rate pools 3 and 4.
-3840 x 2880 stays in pool 6. Both use the frame handoff of 4K 16:9 at 59.94p.
+59.99 fps.
 The recording requests keep the 4:3 frontend flags. Closing the pools restores
 the original tables.
 The Exp4 clip had regular timestamps but 140 repeated pictures in 360 frames.
 The ten RAW slots pointed to buffers 0,1,2,3,4,5,0,1,2,3. The 59.94p handoff
 resolves a picture address to its first matching slot. Exp5 keeps the stock
 UHD address list, allocator descriptors and published sizes for this mode
-only. Request 208 fits those buffers. 2880 x 2160 keeps its 22 output
-pictures. 3840 x 2880 keeps the 16 FULL pictures.
+only. Request 208 fits those buffers. 3200 x 2400 keeps the 16 FULL pictures.
 
 `tests/replay_uhd_hfr.py` runs additional checks when the build manifest
 contains `gate_43_60`. It checks ten distinct published addresses in both

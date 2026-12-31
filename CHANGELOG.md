@@ -2,11 +2,74 @@
 
 ## Changes on top of 0.2
 
+### Exp11, 31 December 2026
+
+中文：
+
+- 当前版本为 Exp11。仓库不再附带 `ffinit.bin`、`ffboot.bin` 或 `SD` 文件夹。请用自己的官方 `FWUP0026.DAT` 构建，两个 BIN 必须来自同一次构建。
+- 拍摄画面下滑打开 LUT 框，可换 LT 文件夹和 `.CUB` 文件，并用 0% 到 100% 的滑条调透明度。左滑打开拍摄曲线，可调 RGB 或单独的 R、G、B，最多 16 个控制点。曲线控制点已加大，便于在小屏幕上按住拖动。
+- LUT OPACITY 默认 100%。菜单按 10% 一档，下滑框按 1% 一档。加载的 LUT 按这个比例和未加 LUT 的画面混合。
+- 上次的 LUT 设置和曲线写在卡槽 1 的 `GFXPRO.CFG`。不换这张卡时，关机后可以恢复。
+- 2.9K 4:3、4K 4:3 的 40p 和 59.94p、LIVE CROP，以及若干较少使用的机内功能已去掉。4K 4:3 和 3.2K 4:3 在没有 PDAF 的 Mode 4 读取下，录像自动对焦继续用反差对焦寻找。
+- 若干项目还没有在相机上完整核对。
+
+English:
+
+- The current version is Exp11. This repository no longer ships `ffinit.bin`, `ffboot.bin` or an `SD` folder. Build with your own official `FWUP0026.DAT`. Both BIN files must come from the same build.
+- A swipe down on the shooting screen opens the LUT box, where the LT folder and `.CUB` file can be changed and opacity can be set from 0% to 100%. A swipe left opens the shooting curve: RGB together or R, G and B apart, with up to 16 points. The curve points are larger, so they are easier to grab on the small screen.
+- LUT OPACITY starts at 100%. The menu uses steps of 10%, and the swipe box uses steps of 1%. The loaded LUT is mixed with the ungraded picture by that amount.
+- The last LUT settings and the curve are written to `GFXPRO.CFG` on the card in slot 1. They come back after power off if that card is not changed.
+- 2.9K 4:3, 4K 4:3 at 40p and 59.94p, LIVE CROP, and several less-used camera features are no longer offered. Movie AF-S and AF-C keep hunting with contrast AF on the Mode 4 readout used by 4K 4:3 and 3.2K 4:3, which has no PDAF.
+- Several of these items still need a full camera check.
+
+### Curve points, 31 December 2026
+
+- The shooting-curve points are larger squares, and a press near a square still grabs it for dragging. The graph is a little smaller so those squares stay inside the box. A camera check is still needed.
+
+### Slot 1 look file, 31 December 2026
+
+- The last CUSTOM 3D LUT mode, LUT folder, LUT file, LUT OPACITY, T-Fn3 folder and file, and the shooting curve are written to `GFXPRO.CFG` on the card in slot 1. They come back after power off if that card is not changed. A missing, swapped or damaged file uses the earlier start: LT1, the first `.CUB`, opacity 100%, and a straight curve. The file is not written while a photo is being taken or saved. Stock BKUP is not used. A camera check is still needed.
+
+### Shooting curve, 31 December 2026
+
+- The swipe-left curve now joins its points with a smooth monotone curve. The camera box shows the quarter grid, the original straight line, `IN` and `OUT` of the selected point, and the `TAP ADD` / `DRAG MOVE` hints. RGB and R, G, B stay separate. A camera check is still needed.
+
+### LUT opacity, 31 December 2026
+
+- Image Quality has LUT OPACITY, from 100% to 0% in steps of 10. The default is 100%. The loaded card LUT is mixed with the ungraded picture by that amount. The swipe-down LUT box has an OPACITY slider from 0% to 100% in steps of 1%. Dragging it updates Live View, and the value is written to `GFXPRO.CFG` when the finger lifts. A camera check is still needed.
+
+### Features closed, 30 December 2026
+
+- LIVE CROP, the cinema scopes and false colour, Directors PIP, the keystone guide, the shake meter, Surround View, the sub-monitor display, anamorphic preview, the T-Fn1 and T-Fn4 folder and file rows, RAW conversion to HDR HIF, LIVE GND and focus stack are no longer offered. LEVEL / STATUS, LIVE ND, T-Fn2, T-Fn3, the swipe-down LUT box and the swipe-left curve stay. Swipe up and swipe right keep the stock T-Fn action unless T-Fn3 is given a file.
+
+### Movie modes closed, 30 December 2026
+
+- 2880 x 2160 is no longer offered. 3840 x 2880 keeps 23.98p and 24p. Its 40p and 59.94p items are closed. 3200 x 2400 still records at 23.98 to 29.97p and 59.94p. Old 2880 x 2160 clips can still play.
+
+### Shooting curve, 30 December 2026
+
+- A swipe left on the shooting screen opens a curve box. RGB can be moved together or one channel at a time. The graph takes up to 16 points, joined by straight spans. The curve rewrites the same 31-knot tone stage as stock, after the film, log and recipe. Swipe left no longer runs T-Fn2. A camera check is still needed.
+
+### 4:3 contrast AF, 30 December 2026
+
+- 3840 x 2880, 3200 x 2400 and 2880 x 2160 use the Mode 4 readout, which has no PDAF. The earlier table already switched those sizes to contrast AF, but movie AF-S then reported a lock and AF-C stopped. Both now keep hunting. Request 202 stays the stock contrast-AF live view. A camera check is still needed.
+
+### LUT swipe box, 29 December 2026
+
+- A swipe down on the shooting screen opens a box. In it the LT folder and the `.CUB` file can be changed. The stock T-Fn4 action, such as a saved ISO shortcut, no longer runs on that swipe. The new table is attached only after the menu is open or the live-view video plane is off.
+- On a camera the box opened as a half-clear black frame. A white line at the bottom flickered, and the folder and file names stayed hidden except for a moment on a half press of the shutter. The box is now drawn with the live-view frame, not in the display interrupt. A later camera photo showed the folder name and the `.CUB` names.
+- The box uses the stock menu list: y 64 to 688, rows of 78 px, and a header and BACK bar of the same height. The file list is two columns, twelve names a page, and a flick moves one page. The folder list stays one column of six names, and a flick still moves one row. Choosing a file marks it blue at once. On a camera, loading a file then left the shooting picture black until a photo was taken. The photo and the Live View after it showed the new filter. The load now copies the new table into the picture that is already showing, and does not ask Live View for a new picture. That change has not been tried on a camera.
+- Swipe up, left and right stay T-Fn1 to T-Fn3. Button/Dial still has a folder and a file for those three. OFF keeps the stock T-Fn action.
+
+### T-Fn LUT swipe, 29 December 2026
+
+- On the viewfinder, swipe up, left, right and down are T-Fn1 to T-Fn4. Button/Dial now has a folder and a file for each one. OFF keeps the stock T-Fn action. Choosing a `.CUB` makes that swipe load the file from LT1 to LT64 and turn CUSTOM 3D LUT on. The choice is RAM-only.
+
 ### Exp10: 3.2K 4:3 badge, 29 December 2026
 
 - MOVIE MODE draws 3200 x 2400 with the same film-frame badge, size rail and Q-menu tile as 3840 x 2880 and 2880 x 2160. The badge reads 3.2K 4:3. The hidden 1:1 crop no longer owns that badge.
 - 4K 4:3 supports only Long GOP encoding. The Chinese and English notes say to set compression to Long GOP and not to use ALL-I.
-- The `SD` folder holds this build's `ffinit.bin` and `ffboot.bin`, plus `LT1`, `LT2` and `LT3`. Those BIN files are unofficial, provided with no warranty, and limited to personal non-commercial testing. See [SD/README.md](SD/README.md).
+- That Exp10 publication also placed `ffinit.bin`, `ffboot.bin`, `LT1`, `LT2` and `LT3` in an `SD` folder. Those BIN files were unofficial, provided with no warranty, and limited to personal non-commercial testing. The `SD` folder was later removed from the repository.
 
 ### Exp9: 4K 4:3 at 40p, 29 December 2026
 

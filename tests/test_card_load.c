@@ -16,6 +16,8 @@ static uint32_t sim_mounted(uint32_t drive);
 static uint32_t pro_sd_mapped(uint32_t drive);
 static uint32_t sim_open(Io cb, const char *path, uint32_t how);
 static void sim_read(Io cb, uint32_t file, uint32_t len, void *buf);
+static void sim_write(Io cb, uint32_t file, uint32_t len, const void *buf);
+static void sim_delete(Found cb, const char *path);
 static void sim_seek(Io cb, uint32_t file, uint64_t to, uint32_t origin);
 static void sim_close(Io cb, uint32_t file, uint32_t a, uint32_t b);
 static uint32_t sim_free(void), sim_take(void);
@@ -42,6 +44,8 @@ static uint32_t took_all, saving, dial = 1;
 #define FS_SEEK sim_seek
 #define FS_FIND_FIRST sim_first
 #define FS_FIND_NEXT sim_next
+#define FS_WRITE sim_write
+#define FS_DELETE sim_delete
 #define MSG_SEND sim_send
 #define MSG_RECEIVE sim_receive
 #define UI_FREE sim_free
@@ -51,10 +55,25 @@ static uint32_t took_all, saving, dial = 1;
 #define CARD_GIVE sim_give
 #define UI_COMMIT sim_commit
 #define UI_TAKE_ALL(x) (++took_all)
+uint32_t gfx_pro_native_menus_get_val(uint32_t menu_id);
+uint32_t gfx_pro_lut_opacity_pct(void);
 #include "../payload/src/pro_card_load.c"
+static uint32_t lut_opacity_step;
+uint32_t gfx_pro_native_menus_get_val(uint32_t menu_id) { return menu_id == 1u ? lut_opacity_step : menu_id == 4u ? 2u : 0u; }
+uint32_t gfx_pro_lut_opacity_pct(void) { return lut_opacity_step > 10u ? 0u : 100u - lut_opacity_step * 10u; }
+const uint16_t g_pro_user_cube[1] = { 0 };
+const uint32_t g_pro_user_cube_present = 0;
+const uint8_t g_pro_user_flog[1] = { 0 };
+const uint32_t g_pro_user_flog_size = 0;
+void pro_picture_ccm(uint8_t *out, const uint8_t *cfg) { (void)out; (void)cfg; }
+void pro_picture_tone(const uint8_t *cfg, uint8_t *out) { (void)cfg; (void)out; }
+void pro_hdr_still_ccm(uint8_t *out, const int16_t m709_q10[9]) { (void)out; (void)m709_q10; }
+void pro_hdr_still_tone(uint8_t *out, uint32_t pq, uint32_t gain_pct) { (void)out; (void)pq; (void)gain_pct; }
+#include "../payload/src/pro_look_cfg.c"
 
 /* ---- the card ---- */
-static struct { char path[40]; char *data; uint32_t size, attr; } file[8];
+static struct { char path[40]; char *data; uint32_t size, attr; } file[12];
+static char cfg_store[PRO_LOOK_CFG_BYTES + 4];
 static uint32_t files;
 static struct { Io io; Found found; int32_t status; uint32_t count, due, never; void *to; const void *from; } due;
 static uint32_t waiting, opened, at, calls, open_file_no, listed, drive_of_file;
@@ -132,9 +151,14 @@ static void begin_call(uint32_t drive, uint32_t closes) {
 }
 
 static uint32_t sim_open(Io cb, const char *path, uint32_t how) {
-    assert(!how && !opened && !in_card && sim_free() && (path[0] == 'A' || path[0] == 'B') && path[1] == ':');
+    assert((!how || how == 3u) && !opened && !in_card && sim_free() && (path[0] == 'A' || path[0] == 'B') && path[1] == ':');
     uint32_t i = 0;
     while (i < files && strcmp(file[i].path, path)) ++i;
+    if (how == 3u && i == files && files < 12u) {
+        strcpy(file[files].path, path);
+        file[files].data = cfg_store; file[files].size = 0; file[files].attr = 0;
+        i = files++;
+    }
     begin_call((uint32_t)path[0], 0);
     due.io = cb;
     if (full) { due.status = full == 2u ? 0 : 5; due.count = full == 2u ? 0u : 0x1000u; return 0; }   /* no free handle: 0, and still an answer */
@@ -166,6 +190,26 @@ static void sim_close(Io cb, uint32_t f, uint32_t a, uint32_t b) {
     begin_call(drive_of_file, 1);
     due.io = cb;
     opened = 0;
+}
+static void sim_write(Io cb, uint32_t f, uint32_t len, const void *buf) {
+    assert(in_card && f && f == opened && len && len <= 8192u && buf);
+    begin_call(drive_of_file, 0);
+    due.io = cb;
+    if (due.status) return;
+    assert(open_file_no < files && file[open_file_no].data);
+    memcpy(file[open_file_no].data, buf, len);
+    if (file[open_file_no].size < at + len) file[open_file_no].size = at + len;
+    due.count = len;
+    at += len;
+}
+static void sim_delete(Found cb, const char *path) {
+    uint32_t i = 0;
+    begin_call((uint32_t)path[0], 0);
+    due.found = cb;
+    while (i < files && strcmp(file[i].path, path)) ++i;
+    if (i == files) { due.status = 6; return; }
+    for (; i + 1u < files; ++i) file[i] = file[i + 1u];
+    --files;
 }
 static const char *folder;
 static char folder_buf[8];
@@ -656,6 +700,59 @@ int main(void) {
     assert(pro_card_lut_folder() == 63 && pro_card_lut_ready() && pro_card_lut_count() == 1 && !strcmp(pro_card_lut_leaf(0), "U64.CUB"));
     choose(PRO_CARD_LUT, 0x7D9u, 1u, "LT64\\U64.CUB"); loader(); ui();
     assert(!row(PRO_CARD_LUT) && gfx_pro_hwlut_card_lut()[1] == 4095 && !gfx_pro_hwlut_card_lut()[0]);
+
+    /* Movie mode still refuses the start-up load. The later stills load can then finish. */
+    quiet();
+    files = 0;
+    movie = 1;
+    gfx_pro_hwlut_set_card_lut(0);
+    add("A:\\LT1\\U1.CUB", red, red_size);
+    in_ui = 1; pro_card_lut_boot(); in_ui = 0;
+    loader();
+    assert(!pro_card_lut_boot_slot() && !pro_card_lut_pending() && !gfx_pro_hwlut_card_lut());
+    /* Start-up load reads the saved file and leaves the table unpublished until the UI task publishes it. */
+    quiet();
+    gfx_pro_hwlut_set_card_lut(0);
+    add("A:\\LT1\\U2.CUB", green, green_size);
+    {
+        ProLookCfg cfg;
+        uint32_t n;
+        pro_look_cfg_defaults(&cfg);
+        cfg.lut = 2u;
+        memcpy(cfg.file, "U2.CUB", 7);
+        n = pro_look_cfg_encode(cfg_store, sizeof cfg_store, &cfg);
+        assert(n == PRO_LOOK_CFG_BYTES);
+        add("A:\\GFXPRO.CFG", cfg_store, n);
+    }
+    in_ui = 1; pro_card_lut_boot(); in_ui = 0;
+    loader();
+    assert(pro_card_lut_boot_slot() == 2u && pro_card_lut_pending() && !gfx_pro_hwlut_card_lut());
+    in_ui = 1; pro_card_lut_publish(); in_ui = 0;
+    assert(!pro_card_lut_pending() && gfx_pro_hwlut_card_lut() && gfx_pro_hwlut_card_lut()[1] == 4095);
+    in_ui = 1; pro_card_look_dirty(); in_ui = 0;
+    loader();
+    {
+        uint32_t i = 0, n = 0;
+        ProLookCfg got;
+        while (i < files && strcmp(file[i].path, "A:\\GFXPRO.CFG")) ++i;
+        assert(i < files && file[i].size == PRO_LOOK_CFG_BYTES);
+        assert(pro_look_cfg_decode(file[i].data, file[i].size, &got));
+        (void)n;
+    }
+
+    /* LUT OPACITY mixes the loaded table with identity. 0 is 100%, 5 is 50%, 10 is 0%. */
+    lut = gfx_pro_hwlut_card_lut();
+    lut_opacity_step = 5u;
+    in_ui = 1; pro_card_lut_show(); in_ui = 0;
+    assert(gfx_pro_hwlut_card_lut() && gfx_pro_hwlut_card_lut() != lut && !gfx_pro_hwlut_card_lut()[0] && gfx_pro_hwlut_card_lut()[1] == 2047);
+    lut_opacity_step = 10u;
+    in_ui = 1; pro_card_lut_show(); in_ui = 0;
+    assert(!gfx_pro_hwlut_card_lut()[0] && !gfx_pro_hwlut_card_lut()[1]);
+    lut_opacity_step = 0u;
+    in_ui = 1; pro_card_lut_show(); in_ui = 0;
+    assert(!gfx_pro_hwlut_card_lut()[0] && gfx_pro_hwlut_card_lut()[1] == 4095);
+    in_ui = 1; pro_card_lut_clear(); in_ui = 0;
+    assert(!gfx_pro_hwlut_card_lut());
 
     puts("card loader passed: every event at every file call, names, sizes, lost and late answers");
     return 0;

@@ -40,8 +40,7 @@ uint32_t pro_movie_encoder_map(void) {
     uint32_t r = ((uint32_t (*)(void))(uintptr_t)0x01206624)();
     uint32_t s = R32(STATE_PTR);
     if (!s || R32(s) != 2880u || R32(s+4u) != 3840u || R32(s+0x194u) ||
-        (pro_gate_table_loaded() != PRO_GATE_TABLE_FULL &&
-         pro_gate_table_loaded() != PRO_GATE_TABLE_FULL_45) || R32(OUT_DIR) != SLOTS || R32(s+0x20cu) != SLOTS ||
+        pro_gate_table_loaded() != PRO_GATE_TABLE_FULL || R32(OUT_DIR) != SLOTS || R32(s+0x20cu) != SLOTS ||
         R32(s+0x180u) != SLOT || R32(s+0x80u) != OUT_BASE || R32(s+0x50u) != REF_BYTES)
         return r;
     uint32_t top = R32(s+0x1c8u), leaves = R32(s+0x1ccu);

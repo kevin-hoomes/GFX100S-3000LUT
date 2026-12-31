@@ -55,8 +55,8 @@ static SnnWork s_work PRO_ROOM_BSS;
 /* Only the running slot uses these, and forget() after any pause drops what they hold. */
 static uint8_t s_now[SIDE * SIDE] PRO_ROOM_SCRATCH, s_then[SIDE * SIDE] PRO_ROOM_SCRATCH;
 
-static uint8_t s_scene[576];
-static Track s_track[TRACKS];
+static uint8_t s_scene[576] PRO_ROOM_SCRATCH;
+static Track s_track[TRACKS] PRO_ROOM_SCRATCH;
 static uint8_t s_mode, s_primary, s_busy, s_empty, s_rival, s_people_run, s_file_ok;
 static uint32_t s_model_crc, s_bytes, s_last_check, s_last_run, s_last_look, s_last_pass, s_people_seen, s_job_ms, s_job_us;
 static uint32_t s_alive;                               /* the last face pass of any kind. The badge reads it */
@@ -152,7 +152,7 @@ static void read_more(uint32_t now) {
  * (0x0004F4D0), and then no answer comes. That is only noted here. The face task sends the close, so the card task never
  * tries again itself. While `lost` is set nothing of ours is under way, and s_ch belongs to the face task. */
 enum { QUEUE_FULL = -62, AGAIN_MS = 100, RECORD = 58 };
-static struct { volatile uint32_t step, got, fh, answers, lost, at; uint32_t room, drive, file[RECORD]; uint8_t *to; uint8_t again; } s_ch;
+static struct { volatile uint32_t step, got, fh, answers, lost, at; uint32_t room, drive, file[RECORD]; uint8_t *to; uint8_t again; } s_ch PRO_ROOM_SCRATCH;
 /* Stock's record of the file behind our handle: 232 bytes, one per place (0x00E3828C), among them its size and where it
  * lies on the card. Only calls with our handle change it while the file is open. A mount starts the handles again from 1,
  * so after one the same number can be a photo, but with another record. */

@@ -139,6 +139,8 @@ def _encode_hooks(
     if eye_window == 36:
         hooks.append(feat.EYE_WINDOW36_HOOK)
     for spec in hooks:
+        if spec.name.startswith("toplcd_"):
+            continue
         if not feat.hook_allowed_for_features(spec, enabled_set):
             continue
         needs, plain = feat.SHARED_HOOKS.get(spec.name, ((spec.feature,), ""))
@@ -681,7 +683,7 @@ def build_parser() -> argparse.ArgumentParser:
     monitor.add_argument("--monitor-43", action="store_true",
                          help="Full-screen 4:3 capture and LCD/EVF monitoring for 3840x2880 and 2880x2160.")
     p.add_argument("--gate-43-60", action="store_true",
-                   help="With --monitor-43: experimental 2880x2160, 3200x2400 and 3840x2880 4:3 at 59.94p using sensor request 208.")
+                   help="With --monitor-43: experimental 3200x2400 4:3 at 59.94p using sensor request 208.")
     p.add_argument("--live-crop", action="store_true",
                    help="Add LIVE CROP to Fn1 SHORTCUT for L 4:3 stills (1.3x, 1.6x, 2x, 3x, 4x, 8x).")
     p.add_argument("--record-probe", action="store_true",

@@ -15,6 +15,7 @@ static const ProPlace k_pro_place[] __attribute__((used)) = {
     { PRO_MENU_CUSTOM_3D_LUT,       0x024u },
     { PRO_MENU_LUT_FOLDER,          0x024u },
     { PRO_MENU_LUT_FILE,            0x024u },
+    { PRO_MENU_LUT_OPACITY,         0x024u },
     { PRO_MENU_ASYNC_CLARITY,       0x039u },   /* CLARITY */
     { PRO_MENU_CUSTOM_RECIPES,      0x08Au },   /* AUTO UPDATE CUSTOM SETTING */
     { PRO_MENU_ADAPTED_LENSES,      0x011u },   /* MOUNT ADAPTOR SETTING */
@@ -27,7 +28,6 @@ static const ProPlace k_pro_place[] __attribute__((used)) = {
     { PRO_MENU_PIXEL_SHIFT_SETTLE,  0x126u },   /* FOCUS BKT SETTING */
     { PRO_MENU_FOCUS_STACK,         0x126u },
     { PRO_MENU_DUAL_GAIN_ISO,       0x001u },   /* ISO */
-    { PRO_MENU_LIVE_GND,            0x001u },
     { PRO_MENU_IBIS_HORIZON,        0x061u },   /* IS MODE */
     /* MOVIE, AUDIO, TIME CODE */
     { PRO_MENU_ANAMORPHIC_DESQ,     0x1DEu },   /* FIX MOVIE CROP MAGNIFICATION */
@@ -54,6 +54,14 @@ static const ProPlace k_pro_place[] __attribute__((used)) = {
     /* USER SETTING, BUTTON/DIAL, CONNECTION */
     { PRO_MENU_SAFE_PWR_CLEAN,      0x0E6u },   /* SENSOR CLEANING */
     { PRO_MENU_PRO_FN_SHORTCUTS,    0x1F6u },   /* Fn1 BUTTON SETTING */
+    { PRO_MENU_TFN1_FOLDER,         0x1F6u },
+    { PRO_MENU_TFN1_FILE,           0x1F6u },
+    { PRO_MENU_TFN2_FOLDER,         0x1F6u },
+    { PRO_MENU_TFN2_FILE,           0x1F6u },
+    { PRO_MENU_TFN3_FOLDER,         0x1F6u },
+    { PRO_MENU_TFN3_FILE,           0x1F6u },
+    { PRO_MENU_TFN4_FOLDER,         0x1F6u },
+    { PRO_MENU_TFN4_FILE,           0x1F6u },
     { PRO_MENU_USBC_TETHER_UVC,     0x007u },   /* CONNECTION MODE */
 #ifdef PRO_USB_DIAGNOSTICS
     { PRO_MENU_USB_DIAG,            0x008u },
